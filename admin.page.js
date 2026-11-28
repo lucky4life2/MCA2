@@ -1486,8 +1486,7 @@ window.approveMC  = async (id) => {
   await loadAll();
 };
 window.revokeMC   = async (id) => {
-  if (!confirm('Remove Minecraft verification?')) return;
-  if (!confirm('Are you sure? This cannot be undone.')) return;
+  if (!(await mcaConfirm({ title: 'Remove verification?', message: 'Remove Minecraft verification? This cannot be undone.', confirmText: 'Remove', danger: true }))) return;
   await supabase.from('profiles').update({ minecraft_verified: false, minecraft_username: null, mc_verify_code: null, mc_verify_expires: null }).eq('id', id);
   await loadAll();
 };
@@ -1685,8 +1684,6 @@ window.deleteAccount = async (id) => {
   const member = _allMembers.find(m => m.id === id);
   const name = member?.display_name || member?.username || 'this account';
   if (!(await mcaConfirm({ title: 'Delete account?', message: `You are about to permanently delete ${name}'s account. All their data will be erased. This is irreversible. There is no undo, no recovery, no way back.`, confirmText: 'Delete account', danger: true }))) return;
-  const input = prompt(`⚠️ FINAL CONFIRMATION\n\nType the username or display name of the account to confirm deletion:\n\nExpected: "${name}"`);
-  if (input?.trim() !== name) { alert('Name did not match. Deletion cancelled.'); return; }
   const { error } = await supabase.rpc('delete_account', { user_id: id });
   if (error) { alert('Error: ' + error.message); return; }
   await loadAll();
