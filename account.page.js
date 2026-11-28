@@ -1358,7 +1358,7 @@ function renderMinecraft() {
       <button class="btn btn-danger" id="btn-remove-mc" style="margin-top:8px;">Remove Verification</button>
       <div class="form-error" id="mc-remove-error" style="margin-top:8px;"></div>`;
     document.getElementById('btn-remove-mc').addEventListener('click', async () => {
-      if (!confirm('Remove your Minecraft verification? You will need to re-verify in-game.')) return;
+      if (!(await mcaConfirm({ title: 'Remove verification?', message: 'Remove your Minecraft verification? You will need to re-verify in-game.', confirmText: 'Remove', danger: true }))) return;
       const errEl = document.getElementById('mc-remove-error');
       const { error } = await supabase.from('profiles').update({ minecraft_username: null, minecraft_verified: false, minecraft_bedrock_username: null, minecraft_bedrock_verified: false }).eq('id', _user.id);
       if (error) { errEl.textContent = 'Error: ' + error.message; errEl.style.display = 'block'; return; }
@@ -1558,7 +1558,7 @@ function bindCodeButtons(body) {
     errorEl.style.display = 'block';
   });
   body.querySelector('#btn-unlink-mc')?.addEventListener('click', async () => {
-    if (!confirm('Remove your Minecraft username? You will need to re-verify.')) return;
+    if (!(await mcaConfirm({ title: 'Remove username?', message: 'Remove your Minecraft username? You will need to re-verify.', confirmText: 'Remove', danger: true }))) return;
     const errorEl = document.getElementById('mc-verify-error');
     // Unlink through the unlink_minecraft() RPC, not a direct profiles
     // update: the UUID columns have no client UPDATE grant and
