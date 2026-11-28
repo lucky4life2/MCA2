@@ -1597,6 +1597,97 @@ window.mcaPausableToast = function (el, duration, onHide) {
   });
 })();
 
+// Dynamic button labels: measure the old and new widths so a label
+// change (Copy -> Copied!, Save -> Saving…) resizes smoothly instead
+// of shoving neighboring controls sideways.
+window.mcaSetButtonLabel = function (btn, label) {
+  if (!btn) return;
+  const next = String(label);
+  if (btn.textContent === next) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !btn.isConnected || btn.querySelector('svg, img')) {
+    btn.textContent = next;
+    return;
+  }
+  btn.classList.add('mca-dynamic-button');
+  const start = btn.offsetWidth;
+  btn.style.width = start + 'px';
+  btn.textContent = next;
+  btn.style.width = 'auto';
+  const end = btn.offsetWidth;
+  btn.style.width = start + 'px';
+  void btn.offsetWidth;
+  btn.style.width = end + 'px';
+  window.setTimeout(() => {
+    if (btn.textContent === next) btn.style.width = '';
+  }, 280);
+};
+
+// Scroll fade edges for long lists: fade height follows how much
+// content is hidden above/below, and disappears at either end.
+(function installScrollFadeLists() {
+  const update = (el) => {
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    const top = Math.min(36, Math.max(0, el.scrollTop));
+    const bottom = Math.min(36, Math.max(0, maxScroll - el.scrollTop));
+    el.style.setProperty('--fade-top', top + 'px');
+    el.style.setProperty('--fade-bottom', bottom + 'px');
+  };
+  const enhance = (el) => {
+    if (!el || el.dataset.mcaScrollFade) return;
+    el.dataset.mcaScrollFade = '1';
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => update(el));
+    };
+    el.addEventListener('scroll', schedule, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(schedule).observe(el);
+    update(el);
+  };
+  const scan = () => document.querySelectorAll('[data-scroll-fade]').forEach(enhance);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan);
+  else scan();
+})();
+
+// Magnetic drop zones: while a file drag is near, the zone leans a
+// few pixels toward the pointer and settles when the drag ends. The
+// zone's own drop handling is unchanged.
+window.mcaEnhanceMagneticDropzone = function (el) {
+  if (!el || el.dataset.mcaMagnetic) return;
+  el.dataset.mcaMagnetic = '1';
+  el.classList.add('mca-magnetic-dropzone');
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isFileDrag = (dt) => !!dt && Array.from(dt.types || []).includes('Files');
+  const reset = () => {
+    el.style.transform = '';
+    delete el.dataset.dragNear;
+    delete el.dataset.dragOver;
+  };
+  window.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e.dataTransfer)) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const edgeX = Math.max(Math.abs(e.clientX - centerX) - rect.width / 2, 0);
+    const edgeY = Math.max(Math.abs(e.clientY - centerY) - rect.height / 2, 0);
+    const distance = Math.hypot(edgeX, edgeY);
+    const proximity = Math.max(0, 1 - distance / 180);
+    if (proximity === 0) { reset(); return; }
+    const over = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    const dx = e.clientX - centerX;
+    const dy = e.clientY - centerY;
+    const pointerDistance = Math.max(Math.hypot(dx, dy), 1);
+    const offset = over ? 0 : proximity * 10;
+    el.dataset.dragNear = 'true';
+    el.dataset.dragOver = String(over);
+    el.style.transform = reduced() ? '' : `translate3d(${(dx / pointerDistance) * offset}px, ${(dy / pointerDistance) * offset}px, 0) scale(${over ? 1.015 : 1.007})`;
+  });
+  window.addEventListener('dragend', reset);
+  window.addEventListener('drop', reset);
+};
+
 // Action buttons disable and relabel while their click is in flight. If a
 // page handler already owns the disabled state, this only supplies the
 // busy label and restores it when the handler re-enables the button.
@@ -1619,7 +1710,7 @@ window.mcaPausableToast = function (el, duration, onHide) {
     return 'Working…';
   };
   const isActionButton = (btn) => {
-    if (!btn || btn.disabled || btn.dataset.noBusyGuard) return false;
+    if (!btn || btn.disabled || btn.dataset.noBusyGuard || btn.classList.contains('mca-hold-confirm')) return false;
     const text = (btn.textContent || '').trim();
     if (!text) return false;
     if (excludeRe.test(text) && !/cancel deletion/i.test(text)) return false;
@@ -1643,14 +1734,14 @@ window.mcaPausableToast = function (el, duration, onHide) {
       btn._mcaBusyGuard = true;
       btn.setAttribute('aria-busy', 'true');
       btn.classList.add('is-busy');
-      if (plainText && btn.textContent === originalText) btn.textContent = label;
+      if (plainText && btn.textContent === originalText) window.mcaSetButtonLabel(btn, label);
       if (!handlerOwnsDisabled) btn.disabled = true;
       let timer = null;
       const restore = () => {
         btn._mcaBusyGuard = false;
         btn.removeAttribute('aria-busy');
         btn.classList.remove('is-busy');
-        if (plainText && btn.textContent === label) btn.textContent = originalText;
+        if (plainText && btn.textContent === label) window.mcaSetButtonLabel(btn, originalText);
         if (!handlerOwnsDisabled && btn.disabled) btn.disabled = false;
         observer.disconnect();
         if (timer) clearTimeout(timer);
@@ -1788,6 +1879,11 @@ function _mcaModalBuild() {
   const message = document.createElement('p');
   message.className = 'mca-modal-message';
   message.id = 'mca-modal-message';
+  const hint = document.createElement('p');
+  hint.className = 'mca-hold-hint';
+  hint.id = 'mca-modal-hold-hint';
+  hint.hidden = true;
+  hint.textContent = 'Press and hold to confirm. Release to cancel.';
   const actions = document.createElement('div');
   actions.className = 'mca-modal-actions';
   const cancel = document.createElement('button');
@@ -1800,25 +1896,95 @@ function _mcaModalBuild() {
   actions.appendChild(confirm);
   dialog.appendChild(title);
   dialog.appendChild(message);
+  dialog.appendChild(hint);
   dialog.appendChild(actions);
   overlay.appendChild(dialog);
   document.body.appendChild(overlay);
-  return { overlay, title, message, cancel, confirm };
+  return { overlay, dialog, title, message, hint, cancel, confirm };
 }
 
-function mcaConfirm({ title = 'Are you sure?', message = '', confirmText = 'Delete', cancelText = 'Cancel' } = {}) {
+function mcaConfirm({ title = 'Are you sure?', message = '', confirmText = 'Delete', cancelText = 'Cancel', danger = false } = {}) {
   return new Promise((resolve) => {
     if (!_mcaModalEls) _mcaModalEls = _mcaModalBuild();
     const els = _mcaModalEls;
+    const useHold = danger === true || /delete|remove/i.test(confirmText);
     els.title.textContent = title;
     els.message.textContent = message;
-    els.confirm.textContent = confirmText;
     els.cancel.textContent = cancelText;
+    els.hint.hidden = !useHold;
+    els.dialog.setAttribute('aria-describedby', useHold ? 'mca-modal-message mca-modal-hold-hint' : 'mca-modal-message');
+    els.confirm.classList.toggle('mca-hold-confirm', useHold);
+    els.confirm.style.setProperty('--hold-progress', '0');
+    els.confirm.removeAttribute('aria-busy');
+    els.confirm.textContent = useHold ? `Hold to ${confirmText}` : confirmText;
     const opener = document.activeElement;
     let done = false;
+    let holding = false;
+    let holdTimer = null;
+    let holdFrame = 0;
+    let holdStart = 0;
+    const HOLD_MS = 1200;
+    const setHoldProgress = (p) => {
+      els.confirm.style.setProperty('--hold-progress', String(Math.max(0, Math.min(1, p))));
+    };
+    const cancelHold = () => {
+      if (!holding) return;
+      holding = false;
+      clearTimeout(holdTimer);
+      cancelAnimationFrame(holdFrame);
+      setHoldProgress(0);
+      els.confirm.removeAttribute('aria-busy');
+    };
+    const tickHold = () => {
+      if (!holding) return;
+      setHoldProgress((performance.now() - holdStart) / HOLD_MS);
+      holdFrame = requestAnimationFrame(tickHold);
+    };
+    const startHold = (e) => {
+      if (done || holding) return;
+      e.preventDefault();
+      holding = true;
+      holdStart = performance.now();
+      els.confirm.setAttribute('aria-busy', 'true');
+      tickHold();
+      holdTimer = setTimeout(() => {
+        holding = false;
+        setHoldProgress(1);
+        close(true);
+      }, HOLD_MS);
+    };
+    const endHold = (e) => {
+      if (holding) e.preventDefault();
+      cancelHold();
+    };
+    const onPointerDown = (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      try { els.confirm.setPointerCapture(e.pointerId); } catch (err) { /* pointer capture is best-effort */ }
+      startHold(e);
+    };
+    const onHoldKeyDown = (e) => {
+      if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+      startHold(e);
+    };
+    const onHoldKeyUp = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      endHold(e);
+    };
+    const cleanupHold = () => {
+      cancelHold();
+      els.confirm.removeEventListener('pointerdown', onPointerDown);
+      els.confirm.removeEventListener('pointerup', endHold);
+      els.confirm.removeEventListener('pointercancel', endHold);
+      els.confirm.removeEventListener('lostpointercapture', endHold);
+      els.confirm.removeEventListener('blur', endHold);
+      els.confirm.removeEventListener('keydown', onHoldKeyDown);
+      els.confirm.removeEventListener('keyup', onHoldKeyUp);
+      setHoldProgress(0);
+    };
     const close = (value) => {
       if (done) return;
       done = true;
+      cleanupHold();
       els.overlay.style.display = 'none';
       document.removeEventListener('keydown', onKey);
       if (opener && opener.focus) opener.focus();
@@ -1833,7 +1999,18 @@ function mcaConfirm({ title = 'Are you sure?', message = '', confirmText = 'Dele
       }
     };
     els.cancel.onclick = () => close(false);
-    els.confirm.onclick = () => close(true);
+    if (useHold) {
+      els.confirm.onclick = (e) => e.preventDefault();
+      els.confirm.addEventListener('pointerdown', onPointerDown);
+      els.confirm.addEventListener('pointerup', endHold);
+      els.confirm.addEventListener('pointercancel', endHold);
+      els.confirm.addEventListener('lostpointercapture', endHold);
+      els.confirm.addEventListener('blur', endHold);
+      els.confirm.addEventListener('keydown', onHoldKeyDown);
+      els.confirm.addEventListener('keyup', onHoldKeyUp);
+    } else {
+      els.confirm.onclick = () => close(true);
+    }
     els.overlay.onclick = (e) => { if (e.target === els.overlay) close(false); };
     document.addEventListener('keydown', onKey);
     els.overlay.style.display = 'flex';
@@ -1853,8 +2030,8 @@ document.addEventListener('click', (e) => {
   const url = (anchor && anchor.getAttribute('href')) || DISCORD_URL || 'https://discord.gg/hZrt28vG29';
   const done = () => {
     const orig = btn.textContent;
-    btn.textContent = 'Copied!';
-    setTimeout(() => { btn.textContent = orig; }, 2000);
+    window.mcaSetButtonLabel(btn, 'Copied!');
+    setTimeout(() => { window.mcaSetButtonLabel(btn, orig); }, 2000);
   };
   const fallback = () => {
     const ta = document.createElement('textarea');

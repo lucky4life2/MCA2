@@ -1936,6 +1936,7 @@ function pmAddFiles(fileList) {
 
 const pmDropzone   = document.getElementById('pm-dropzone');
 const pmFileInput  = document.getElementById('pm-file-input');
+window.mcaEnhanceMagneticDropzone?.(pmDropzone);
 pmDropzone.addEventListener('click', () => pmFileInput.click());
 pmFileInput.addEventListener('change', e => { pmAddFiles(e.target.files); pmFileInput.value = ''; });
 ['dragover','dragenter'].forEach(evt => pmDropzone.addEventListener(evt, e => {
