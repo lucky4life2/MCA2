@@ -461,7 +461,7 @@ document.getElementById('pj-save').onclick = async () => {
 };
 document.getElementById('pj-delete').onclick = async () => {
   const id = document.getElementById('pj-id').value;
-  if (!confirm('Delete this project and all its tasks?')) return;
+  if (!(await mcaConfirm({ title: 'Delete project?', message: 'Delete this project and all its tasks? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
   await supabase.from('task_projects').delete().eq('id', id);
   document.getElementById('pj-modal').style.display = 'none'; loadAll();
 };
@@ -519,7 +519,7 @@ function buildTagPicker(canEdit) {
       btn.onclick = async (e) => {
         e.stopPropagation();
         const id = btn.dataset.tag;
-        if (!confirm('Delete this tag? It will be removed from any tasks that have it.')) return;
+        if (!(await mcaConfirm({ title: 'Delete tag?', message: 'Delete this tag? It will be removed from any tasks that have it.', confirmText: 'Delete', danger: true }))) return;
         await deleteTagEverywhere(id);
       };
     });
@@ -865,7 +865,7 @@ document.getElementById('tk-save').onclick = async () => {
 };
 document.getElementById('tk-delete').onclick = async () => {
   const id = document.getElementById('tk-id').value;
-  if (!confirm('Delete this task?')) return;
+  if (!(await mcaConfirm({ title: 'Delete task?', message: 'Delete this task? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
   await supabase.from('tasks').delete().eq('id', id);
   document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam(); loadAll();
 };
@@ -911,7 +911,7 @@ function renderTagMgrList() {
   });
   el.querySelectorAll('[data-del]').forEach(btn => {
     btn.onclick = async () => {
-      if (!confirm('Delete this tag? It will be removed from any tasks that have it.')) return;
+      if (!(await mcaConfirm({ title: 'Delete tag?', message: 'Delete this tag? It will be removed from any tasks that have it.', confirmText: 'Delete', danger: true }))) return;
       const id = btn.dataset.del;
       await supabase.from('task_tags').delete().eq('id', id);
       await loadAll();
@@ -998,7 +998,7 @@ document.getElementById('tk-comments').addEventListener('click', async (e) => {
   if (!comment) return;
 
   if (btn.dataset.action === 'delete') {
-    if (!confirm('Delete this comment? It will be replaced with "This message was deleted."')) return;
+    if (!(await mcaConfirm({ title: 'Delete comment?', message: 'Delete this comment? It will be replaced with "This message was deleted."', confirmText: 'Delete', danger: true }))) return;
     // Soft-delete goes through the RPC, not a direct UPDATE: the SELECT
     // policies exclude deleted rows, and Postgres checks the SELECT policy
     // against the new row too, so a direct update setting deleted_at

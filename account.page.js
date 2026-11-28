@@ -1535,9 +1535,9 @@ function renderVerifyCodeSection() {
 function bindCodeButtons(body) {
   body.querySelector('#btn-copy-code')?.addEventListener('click', function() {
     navigator.clipboard.writeText(`/mcaverify ${_verifyCode}`).catch(() => {});
-    this.textContent = 'Copied!';
+    window.mcaSetButtonLabel?.(this, 'Copied!');
     this.classList.add('copied');
-    setTimeout(() => { this.textContent = 'Copy'; this.classList.remove('copied'); }, 2000);
+    setTimeout(() => { window.mcaSetButtonLabel?.(this, 'Copy'); this.classList.remove('copied'); }, 2000);
   });
   body.querySelector('#btn-regen-code')?.addEventListener('click', () => {
     _verifyCode = generateCode();

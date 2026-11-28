@@ -630,6 +630,45 @@ button[disabled] { cursor: progress; }
 .btn[disabled], .btn-primary[disabled], .btn-outline[disabled], .btn-danger[disabled], .btn-checkout[disabled] { opacity: 0.65; }
 button.is-busy { cursor: progress; }
 
+/* Tactile depth for the main action buttons: a firm lower edge that
+   compresses on press, without changing the site's flat color language. */
+.btn-primary, .btn-checkout {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -2px 0 rgba(0,0,0,.16), 0 2px 0 rgba(0,0,0,.10);
+}
+.btn-primary:active, .btn-checkout:active {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.14), 0 1px 0 rgba(0,0,0,.08);
+}
+
+/* Dynamic button labels resize smoothly instead of snapping wider. */
+.mca-dynamic-button {
+  overflow: hidden; white-space: nowrap;
+  transition: width .26s cubic-bezier(.23,1,.32,1), background .15s, color .15s, transform .1s ease;
+}
+
+/* Hold-to-confirm fill for destructive modal actions. */
+.mca-hold-confirm { position: relative; overflow: hidden; touch-action: none; }
+.mca-hold-confirm::before {
+  content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.22);
+  transform: scaleX(var(--hold-progress, 0)); transform-origin: left;
+}
+.mca-hold-hint { font-size: 12px; color: var(--muted); margin: -0.75rem 0 1rem; }
+
+/* Magnetic drop zones lean toward an incoming file drag. */
+.mca-magnetic-dropzone {
+  transition: border-color .15s, background .15s, transform .18s cubic-bezier(.23,1,.32,1), box-shadow .18s;
+  will-change: transform;
+}
+.mca-magnetic-dropzone[data-drag-near="true"] { border-color: var(--blue) !important; background: var(--bg) !important; }
+.mca-magnetic-dropzone[data-drag-over="true"] { box-shadow: 0 8px 24px rgba(24,72,158,.14); }
+
+/* Scroll fade edges show when a list has more above or below. */
+[data-scroll-fade] {
+  --fade-top: 0px; --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+}
+
 /* Small icon buttons keep their small look but get a 44px-class hit area. */
 .nav-theme-toggle,
 .nav-hamburger,
@@ -2591,5 +2630,6 @@ button, a { touch-action: manipulation; }
   .mca-modal, .econ-modal,
   .mca-shake { animation: none !important; }
   .btn, .btn-discord, .btn-outline, .btn-primary, .btn-checkout,
+  .mca-dynamic-button, .mca-magnetic-dropzone,
   .slideshow-btn, .skip-link, .toast, .nav-hamburger span { transition: none !important; }
 }
