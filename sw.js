@@ -9,12 +9,14 @@
 //   - Network-first with a cache fallback, so visitors always get the
 //     latest shell when online, and something usable when offline.
 // Bump this on any change to the cached set so old caches get cleared out.
-const CACHE_NAME = 'mca-shell-v1';
+const CACHE_NAME = 'mca-shell-v2';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/style.css',
+  '/fonts/open-sans-latin.woff2',
+  '/fonts/open-sans-latin-ext.woff2',
   '/nav.js',
   '/manifest.json',
   '/images/icon.ico',
