@@ -2049,3 +2049,47 @@ document.addEventListener('click', (e) => {
     fallback();
   }
 });
+
+// ── Scroll position restore on back/forward ─────────────────────────
+// List pages (news, tasks, archive) render from Supabase after load, so
+// the browser's own back-button scroll restore often lands at the top
+// before the list exists. Save the scroll offset per page and restore
+// it on back/forward navigation, retrying until the page is tall
+// enough. Fresh visits are untouched.
+(function () {
+  try {
+    var KEY = 'mca-scroll:' + location.pathname + location.search;
+    var nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+    if (nav.type === 'back_forward') {
+      var saved = parseInt(sessionStorage.getItem(KEY) || '', 10);
+      if (saved > 0) {
+        var tries = 0;
+        var restore = function () {
+          if (document.documentElement.scrollHeight >= saved || tries > 30) {
+            window.scrollTo(0, saved);
+          } else {
+            tries++;
+            setTimeout(restore, 100);
+          }
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', restore);
+        } else {
+          restore();
+        }
+      }
+    }
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () {
+        ticking = false;
+        try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) {}
+      });
+    }, { passive: true });
+    window.addEventListener('pagehide', function () {
+      try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) {}
+    });
+  } catch (e) { /* scroll restore is best-effort */ }
+})();
