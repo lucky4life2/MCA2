@@ -2093,3 +2093,56 @@ document.addEventListener('click', (e) => {
     });
   } catch (e) { /* scroll restore is best-effort */ }
 })();
+
+// ── Client error reporting ──────────────────────────────────────────
+// First-party error tracking: uncaught errors and unhandled promise
+// rejections send a small report to Supabase (page path, message,
+// source location, truncated stack, user agent). No account IDs,
+// query strings, or form contents. Capped at 5 reports per page load
+// and deduped by message+source so an error loop cannot flood the
+// table. Failures are silent — reporting must never break the page.
+(function () {
+  try {
+    var REPORT_URL = 'https://hjaywokvgdzhvsoygctc.supabase.co/rest/v1/client_error_reports';
+    var REPORT_KEY = 'sb_publishable_4lPs4a1t0cOdDRZ1VTpMpQ_fC2dHV_T';
+    var sent = 0;
+    var seen = {};
+    function clean(v, n) { return String(v == null ? '' : v).slice(0, n); }
+    function report(message, source, line, col, stack) {
+      if (sent >= 5) return;
+      var msg = clean(message, 500);
+      if (!msg || /ResizeObserver loop/.test(msg)) return;
+      var key = msg + '|' + clean(source, 200) + '|' + line;
+      if (seen[key]) return;
+      seen[key] = 1;
+      sent++;
+      var payload = {
+        page_path: clean(location.pathname, 200),
+        message: msg,
+        source: clean(source, 200) || null,
+        line_no: Number.isFinite(line) ? line : null,
+        col_no: Number.isFinite(col) ? col : null,
+        stack: clean(stack, 2000) || null,
+        user_agent: clean(navigator.userAgent, 300) || null
+      };
+      fetch(REPORT_URL, {
+        method: 'POST',
+        headers: {
+          apikey: REPORT_KEY,
+          Authorization: 'Bearer ' + REPORT_KEY,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal'
+        },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function () {});
+    }
+    window.addEventListener('error', function (e) {
+      report(e.message || (e.error && e.error.message), e.filename, e.lineno, e.colno, e.error && e.error.stack);
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e.reason;
+      report(r && r.message ? r.message : String(r), '', null, null, r && r.stack);
+    });
+  } catch (e) { /* error reporting is best-effort */ }
+})();

@@ -24,6 +24,8 @@ a synthetic fixture, not a reconstruction or test of the production schema.
 
 | File | What it covers | Status |
 |---|---|---|
+| `static-checks.test.js` | Static invariants: self-hosted fonts, no secret-key patterns in served files, page title/viewport basics, service-worker precache, error-reporting wiring, CI/uptime workflows. Runs in CI on every push/PR (`node --test tests/static-checks.test.js`). | **Automated in CI** |
+| `csp-check.js` | Strict-CSP pages must not rely on inline scripts/handlers. Runs in CI (`node tests/csp-check.js`). | **Automated in CI** |---|
 | `congress_voting.pgtap.sql` | All 12 backend-verifiable requirements from the Phase 4 spec: valid submission, duplicate/concurrent prevention, eligibility, chamber restriction, closed-vote rejection, quorum/threshold math, vote-change rules, version locking, amendment version creation, leadership/admin authorization, certified immutability, discussion-post RLS, and the audit-log gap. | Written and reviewed against the live schema; **not yet executed** (see below). |
 | `frontend_and_mobile.md` | Everything pgTAP can't see: render-time XSS escaping, vote-button UX, loading/error feedback, mobile tap targets, axe-core accessibility scan. | Outline only — no Playwright harness exists in this repo yet. |
 | `economy_exchange.sql` | The economy and stock exchange: offerings paying the company only as shares sell, order-book matching and price-time priority, reservation accounting, self-trade prevention, authorization boundaries, dividend rounding, circuit breakers, ledger immutability, dissolution, and Treasury reconciliation. | **Written and executed — 46 assertions, 46 passed, 0 failed** (2026-08-27, against the live project inside a transaction that rolled back). |
