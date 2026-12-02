@@ -1,0 +1,36 @@
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uptime:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check key pages and Supabase health
+        run: |
+          fail=0
+          for url in \
+            "https://minecraftclubofamerica.me/" \
+            "https://minecraftclubofamerica.me/congress.html" \
+            "https://minecraftclubofamerica.me/court.html" \
+            "https://minecraftclubofamerica.me/economy.html" \
+            "https://minecraftclubofamerica.me/stocks.html" \
+            "https://minecraftclubofamerica.me/account.html" \
+            "https://minecraftclubofamerica.me/shop.html" \
+            "https://minecraftclubofamerica.me/login.html" \
+            "https://hjaywokvgdzhvsoygctc.supabase.co/auth/v1/health"
+          do
+            if curl -fsS --max-time 20 -o /dev/null "$url"; then
+              echo "OK $url"
+            else
+              echo "FAIL $url"
+              fail=1
+            fi
+          done
+          exit $fail

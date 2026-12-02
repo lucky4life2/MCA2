@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax-check JavaScript
+        run: |
+          for f in *.js tests/*.js; do
+            node --check "$f"
+          done
+      - name: CSP check
+        run: node tests/csp-check.js
+      - name: Static invariant tests
+        run: node --test tests/static-checks.test.js
