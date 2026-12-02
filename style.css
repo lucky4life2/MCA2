@@ -87,7 +87,19 @@
 @media (hover: hover) {
   [data-theme="dark"] .nav-dropdown li a:hover { background: var(--bg); color: var(--black); }
 }
-[data-theme="dark"] .nav-account-dropdown { box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+[data-theme="dark"] .nav-account-dropdown { box-shadow: none; }
+/* Dark elevation comes from lighter surfaces and borders, not shadows. */
+[data-theme="dark"] .nav-dropdown,
+[data-theme="dark"] .cart-drawer,
+[data-theme="dark"] .cookie-banner,
+[data-theme="dark"] .leadership-team-card:hover,
+[data-theme="dark"] .econ-modal,
+[data-theme="dark"] .mca-modal,
+[data-theme="dark"] .mca-back-to-top { box-shadow: none; }
+/* White text fails contrast on the light dark-mode blue, so use dark text. */
+[data-theme="dark"] .skip-link,
+[data-theme="dark"] .cookie-banner-dismiss { color: #111620; }
+[data-theme="dark"] .skip-link:focus { outline-color: var(--black); }
 [data-theme="dark"] .nav-account-dropdown-item { color: var(--mid); }
 @media (hover: hover) {
   [data-theme="dark"] .nav-account-dropdown-item:hover { background: var(--bg); color: var(--black); }
