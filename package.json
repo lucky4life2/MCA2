@@ -1,0 +1,1 @@
+{"description":"Minecraft Club of America website — static HTML/CSS/JS served by Cloudflare, backed by Supabase. No build step; this file only names the check scripts.","name":"mca-website","private":true,"scripts":{"check":"node tests/csp-check.js && node --test tests/static-checks.test.js","test":"node --test tests/static-checks.test.js"}}
