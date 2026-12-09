@@ -213,19 +213,88 @@ signupConsent.addEventListener('change', () => {
 // rendering it into a hidden container is unreliable, and loading it up
 // front would show a challenge to members who never pick email.
 const TURNSTILE_SITEKEY = '0x4AAAAAAEkQfLOaNciyMxZ5';
+const TURNSTILE_LOAD_ERROR = "Verification couldn't load — try another browser or network, or go back and sign up with Google or Discord.";
 let turnstileWidgetId = null;
+let turnstileLoadFailed = false;
+let turnstileErrored = false;
+let turnstileWaiting = false;
+let turnstileLoadTimer = null;
+function showTurnstileLoadError() {
+  if (turnstileWidgetId !== null) return;
+  turnstileLoadFailed = true;
+  turnstileWaiting = false;
+  if (turnstileLoadTimer) { clearTimeout(turnstileLoadTimer); turnstileLoadTimer = null; }
+  const errEl = document.getElementById('signup-error');
+  errEl.textContent = TURNSTILE_LOAD_ERROR;
+  errEl.style.display = 'block';
+  // Offer a retry in place of the missing widget — a blocked script
+  // (school network, ad-blocker) otherwise leaves no way forward.
+  const container = document.getElementById('turnstile-container');
+  if (container && !document.getElementById('btn-turnstile-retry')) {
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.id = 'btn-turnstile-retry';
+    retryBtn.className = 'onboard-back-link';
+    retryBtn.textContent = 'Retry verification';
+    retryBtn.addEventListener('click', retryTurnstile);
+    container.appendChild(retryBtn);
+  }
+}
+function retryTurnstile() {
+  turnstileLoadFailed = false;
+  const container = document.getElementById('turnstile-container');
+  if (container) container.innerHTML = '';
+  document.getElementById('signup-error').style.display = 'none';
+  if (window.turnstile) { ensureTurnstile(); return; }
+  const script = document.createElement('script');
+  script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+  script.async = true;
+  script.defer = true;
+  script.addEventListener('load', ensureTurnstile, { once: true });
+  script.addEventListener('error', showTurnstileLoadError, { once: true });
+  document.head.appendChild(script);
+  turnstileLoadTimer = setTimeout(() => {
+    if (!window.turnstile) showTurnstileLoadError();
+  }, 10000);
+}
 function ensureTurnstile() {
   if (turnstileWidgetId !== null) return;
   if (!window.turnstile) {
-    // The Turnstile script loads async — render as soon as it arrives.
+    if (turnstileWaiting || turnstileLoadFailed) return;
+    // The Turnstile script loads async — render as soon as it arrives,
+    // but surface a failure (blocked script, slow network) instead of
+    // leaving Create Account to block on a widget that never appears.
+    turnstileWaiting = true;
     const script = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
-    if (script) script.addEventListener('load', ensureTurnstile, { once: true });
+    if (script) {
+      script.addEventListener('load', ensureTurnstile, { once: true });
+      script.addEventListener('error', showTurnstileLoadError, { once: true });
+    }
+    turnstileLoadTimer = setTimeout(() => {
+      if (!window.turnstile) showTurnstileLoadError();
+    }, 10000);
     return;
   }
-  turnstileWidgetId = window.turnstile.render('#turnstile-container', {
-    sitekey: TURNSTILE_SITEKEY,
-    theme: 'light',
-  });
+  turnstileWaiting = false;
+  if (turnstileLoadTimer) { clearTimeout(turnstileLoadTimer); turnstileLoadTimer = null; }
+  try {
+    turnstileWidgetId = window.turnstile.render('#turnstile-container', {
+      sitekey: TURNSTILE_SITEKEY,
+      theme: 'light',
+      callback: () => {
+        turnstileErrored = false;
+        document.getElementById('signup-error').style.display = 'none';
+      },
+      'error-callback': () => {
+        turnstileErrored = true;
+        const errEl = document.getElementById('signup-error');
+        errEl.textContent = TURNSTILE_LOAD_ERROR;
+        errEl.style.display = 'block';
+      },
+    });
+  } catch (e) {
+    showTurnstileLoadError();
+  }
 }
 function showEmailForm() {
   document.getElementById('onboard-auth-choice').style.display = 'none';
@@ -236,7 +305,12 @@ function showAuthChoice() {
   document.getElementById('onboard-email-form').style.display = 'none';
   document.getElementById('onboard-auth-choice').style.display = '';
 }
-document.getElementById('btn-show-email-form').addEventListener('click', showEmailForm);
+// Gate on consent here, while the checkbox and its error are still on
+// screen — checking only in the email submit handler unhid the error
+// inside this now-hidden stage, so Create Account looked dead.
+document.getElementById('btn-show-email-form').addEventListener('click', () => {
+  if (requireSignupConsent()) showEmailForm();
+});
 document.getElementById('back-to-auth-choice').addEventListener('click', showAuthChoice);
 
 function showAccountError(message) {
@@ -293,7 +367,12 @@ document.getElementById('btn-email-signup').addEventListener('click', async () =
   const dob = buildDob();
   const errEl = document.getElementById('signup-error');
   errEl.style.display = 'none';
-  if (!requireSignupConsent()) return;
+  if (!requireSignupConsent()) {
+    // The consent checkbox lives on the previous screen — say so here,
+    // where the member can actually see it.
+    window.mcaShowError(errEl, 'Please accept the Terms of Service and Privacy Policy — go back to sign-up options and check the box to continue.');
+    return;
+  }
   if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) {
     window.mcaShowError(errEl, 'Please enter a valid email address.', document.getElementById('signup-email')); return;
   }
@@ -316,7 +395,14 @@ document.getElementById('btn-email-signup').addEventListener('click', async () =
     ? window.turnstile.getResponse(turnstileWidgetId)
     : '';
   if (!turnstileToken) {
-    errEl.textContent = 'Please complete the verification challenge.';
+    if (turnstileLoadFailed || turnstileErrored) {
+      errEl.textContent = TURNSTILE_LOAD_ERROR;
+    } else if (turnstileWidgetId === null) {
+      ensureTurnstile();
+      errEl.textContent = "Verification is still loading — wait a moment and try again. If it doesn't appear, try another browser or network, or go back and sign up with Google or Discord.";
+    } else {
+      errEl.textContent = 'Please complete the verification challenge.';
+    }
     errEl.style.display = 'block'; return;
   }
   const btn = document.getElementById('btn-email-signup');
