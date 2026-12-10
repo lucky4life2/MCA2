@@ -69,6 +69,14 @@ test('client error reporting is wired and backed by an RLS migration', () => {
   assert.ok(!/grant select/i.test(migration), 'migration must not grant client select');
 });
 
+test('election prototype is test-only and makes no network calls', () => {
+  const html = read('elections-test.html');
+  const js = read('elections-test.page.js');
+  assert.match(html, /name="robots" content="noindex, nofollow"/);
+  assert.match(html, /does not record a real MCA vote/i);
+  assert.ok(!/fetch\s*\(|XMLHttpRequest|supabase/i.test(js), 'election prototype must stay local-only');
+});
+
 test('CI and uptime workflows exist', () => {
   const ci = read('.github/workflows/ci.yml');
   assert.ok(ci.includes('node --test tests/static-checks.test.js'), 'CI does not run the static tests');
