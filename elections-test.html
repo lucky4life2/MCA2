@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="early-hide.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Elections Test — Minecraft Club of America</title>
+<meta name="description" content="Test-only MCA election prototype. No real votes are recorded.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/x-icon" href="images/icon.ico">
+<style>
+  body { padding-top: 58px; }
+  .test-wrap { max-width: 920px; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+  .test-banner { border: 2px solid var(--green-text); border-radius: var(--radius-md); padding: 1rem 1.25rem; margin-bottom: 2rem; background: var(--white); }
+  .test-banner strong { color: var(--green-text); text-transform: uppercase; letter-spacing: .06em; }
+  .test-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+  .test-card { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--white); padding: 1.25rem; }
+  .test-card h2, .test-card h3 { color: var(--blue); margin-top: 0; }
+  .test-card label { display: flex; gap: .6rem; align-items: flex-start; margin: .75rem 0; line-height: 1.45; }
+  .test-card input { margin-top: .25rem; }
+  .test-note { color: var(--muted); font-size: var(--text-sm); line-height: 1.55; }
+  .test-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+  .test-button { min-height: 44px; border: 1px solid var(--blue); border-radius: var(--radius-sm); padding: .65rem 1rem; font: inherit; font-weight: 700; cursor: pointer; background: var(--blue); color: #fff; }
+  .test-button.secondary { background: transparent; color: var(--blue); }
+  .test-button:disabled { opacity: .45; cursor: not-allowed; }
+  .test-status { min-height: 1.5rem; margin-top: 1rem; font-weight: 600; }
+  .test-results[hidden] { display: none; }
+  .test-results li { margin: .4rem 0; }
+</style>
+</head>
+<body>
+<script type="module" src="nav.js"></script>
+<main id="main" class="test-wrap">
+  <div class="test-banner"><strong>Test only</strong> — this prototype uses fictional candidates and stores test ballots only in this browser. It does not record a real MCA vote.</div>
+  <p class="section-label">Elections prototype</p>
+  <h1>May general election test ballot</h1>
+  <p>Built from the current understanding: MCA has no midterm elections, the general election is in May and always in person, and a presidential approval poll is non-binding and separate from the election.</p>
+
+  <section class="test-grid" aria-label="Test ballot">
+    <div class="test-card">
+      <h2>Eligibility check</h2>
+      <label><input type="checkbox" id="eligible-member"> Test voter is a paying member</label>
+      <label><input type="checkbox" id="eligible-in-person"> Test voter checked in in person</label>
+      <p class="test-note">Membership timing rules are still open, so this only simulates the eligibility gate.</p>
+    </div>
+
+    <form class="test-card" id="ballot-form">
+      <h2>President</h2>
+      <label><input type="radio" name="president" value="Test Candidate A"> Test Candidate A</label>
+      <label><input type="radio" name="president" value="Test Candidate B"> Test Candidate B</label>
+      <h3>Vice President</h3>
+      <p class="test-note">Included for testing only. William still needs to confirm whether this office is covered by the May in-person election.</p>
+      <label><input type="radio" name="vice-president" value="Test Candidate C"> Test Candidate C</label>
+      <label><input type="radio" name="vice-president" value="Test Candidate D"> Test Candidate D</label>
+      <h3>Presidential approval poll</h3>
+      <p class="test-note">Non-binding. This does not elect anyone.</p>
+      <label><input type="radio" name="approval" value="Approve"> Approve</label>
+      <label><input type="radio" name="approval" value="Disapprove"> Disapprove</label>
+      <div class="test-actions">
+        <button class="test-button" type="submit" id="cast-button">Cast test ballot</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="test-card" aria-labelledby="test-controls-heading">
+    <h2 id="test-controls-heading">Test controls</h2>
+    <p class="test-note">Results stay hidden until the test election is closed. Reset clears only this browser’s test ballots.</p>
+    <div class="test-actions">
+      <button class="test-button secondary" type="button" id="close-button">Close test election</button>
+      <button class="test-button secondary" type="button" id="reset-button">Reset test</button>
+    </div>
+    <p class="test-status" id="status" role="status" aria-live="polite"></p>
+    <div class="test-results" id="results" hidden></div>
+  </section>
+</main>
+<script src="elections-test.page.js"></script>
+</body>
+</html>
