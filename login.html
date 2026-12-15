@@ -27,8 +27,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MCA">
   <!-- Cloudflare Turnstile widget script (renders the challenge on the
-       Create Account form below). Client-side only — see the widget markup
-       and the signup submit handler for the server-verification TODO. -->
+       Create Account form below). Token is verified server-side by the
+       signup-with-email Edge Function (siteverify). -->
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
     .login-wrap {
