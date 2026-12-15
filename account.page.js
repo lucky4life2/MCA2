@@ -666,7 +666,7 @@ function renderMembership() {
     body.innerHTML = `
       <p style="font-size:13.5px;color:var(--mid);line-height:1.6;margin-bottom:1rem;">
         ${periodEnd ? `Your membership expired on <strong>${escapeHtml(periodEnd.toLocaleDateString())}</strong>.` : 'Your membership has expired.'}
-        Renew to get back into the Minecraft server and the member-only pages.
+        Renew to restore member-only pages. The server is free to play right now.
       </p>
       <a class="btn btn-primary" href="shop.html" style="text-decoration:none;display:inline-block;">Renew membership</a>`;
     return;
@@ -735,7 +735,7 @@ function renderMembership() {
         Your membership is cancelled and won't renew, but you keep access until <strong>${escapeHtml(periodEnd.toLocaleDateString())}</strong>.
       </p>` : ''}
       <p style="font-size:13.5px;color:var(--mid);line-height:1.6;margin-bottom:1rem;">
-        Membership is $12/year and is required to join the Minecraft server and access member-only pages.
+        Membership is $12 for a full year and covers member-only pages. The server is free to play right now; membership will be part of playing later on.
       </p>
       <a class="btn btn-primary" href="shop.html" style="text-decoration:none;display:inline-block;">Join Now — $12/yr</a>`;
   }
@@ -1327,9 +1327,9 @@ function renderMinecraft() {
     badge.textContent = 'Locked';
     badge.className = 'account-section-badge badge-unlinked';
     body.innerHTML = linked
-      ? `<p class="mc-unverified-note">Your Minecraft account is linked, but your membership has expired. Renew your membership to keep playing on the server.</p>
+      ? `<p class="mc-unverified-note">Your Minecraft account is linked. The server is free to play right now; renew when membership returns to keep member access.</p>
          <a class="btn btn-primary" href="shop.html" style="text-decoration:none;display:inline-block;">Renew membership — $12/yr</a>`
-      : `<p class="mc-unverified-note">Minecraft verification unlocks after you join. Membership is $12 for a full year — once you've paid, come back here to link your Minecraft name and get your in-game verify code.</p>
+      : `<p class="mc-unverified-note">Minecraft verification returns with membership. The server is free to play right now — no verification needed. When membership returns, come back here to link your Minecraft name and get your in-game verify code.</p>
          <a class="btn btn-primary" href="shop.html" style="text-decoration:none;display:inline-block;">Join Now — $12/yr</a>`;
     return;
   }
