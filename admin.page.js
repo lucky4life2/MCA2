@@ -1773,7 +1773,7 @@ async function checkEconomyPlugin() {
 let _products = [];
 async function loadAdminProducts() {
   const list = document.getElementById('shop-product-list');
-  const { data, error } = await supabase.from('products').select('*').order('created_at', { ascending: false });
+  const { data, error } = await supabase.from('products').select('id, name, description, price, inventory, product_type, billing_cycle, billing_anchor, billing_anchor_date, category, active, images, image_url, image_url2, weight, dimensions, material, sizes, colors, sku, cart_enabled, created_at').order('created_at', { ascending: false });
   if (error) { list.innerHTML = `<div style="padding:1.5rem;color:#c0392b;font-size:13px;">Error: ${escapeHtml(error.message)}</div>`; return; }
   _products = data || [];
   if (!_products.length) { list.innerHTML = `<div style="text-align:center;padding:2rem;color:var(--muted);font-size:14px;">No products yet.</div>`; return; }
@@ -2086,7 +2086,7 @@ document.getElementById('pm-save').addEventListener('click', async () => {
   _pmPreEditImages = [];
   closeProductModal(); loadAdminProducts();
 });
-window.adminEditProduct = async (id) => { const { data } = await supabase.from('products').select('*').eq('id',id).single(); if (data) openProductModal(data); };
+window.adminEditProduct = async (id) => { const { data } = await supabase.from('products').select('id, name, description, price, inventory, product_type, billing_cycle, billing_anchor, billing_anchor_date, category, active, images, image_url, image_url2, weight, dimensions, material, sizes, colors, sku, cart_enabled, created_at').eq('id',id).single(); if (data) openProductModal(data); };
 window.adminDeleteProduct = async (id) => {
   if (!(await mcaConfirm({ title: 'Delete product?', message: 'Delete this product? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
   // Audit fix admin.page.js:adminDeleteProduct:shop-images-orphan: fetch the

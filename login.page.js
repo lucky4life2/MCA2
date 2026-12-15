@@ -605,10 +605,9 @@
     // Cloudflare Turnstile. Blocking an empty token here is only a UX
     // safeguard (it catches someone who skipped or closed the widget) — a
     // scripted request can still POST to the Edge Function directly with a
-    // fake or empty token. signup-with-email must verify this token against
+    // fake or empty token. signup-with-email verifies this token against
     // https://challenges.cloudflare.com/turnstile/v0/siteverify before
-    // creating an account. Its source/configuration is not included here;
-    // the client check does not establish server-side enforcement.
+    // creating an account (when TURNSTILE_SECRET_KEY is set in its env).
     const turnstileToken = (window.turnstile && document.querySelector('.cf-turnstile'))
       ? window.turnstile.getResponse()
       : '';
