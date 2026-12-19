@@ -24,7 +24,7 @@ function showInstallGuide() {
   const android = /Android/.test(ua);
   const shareIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
 
-  // Every phone is covered here; the one you are on is listed first.
+  // Apple and Android cover every phone; the one you are on is listed first.
   const sections = {
     iphone: { title: 'iPhone and iPad (Apple)', steps: [
       'Open this page in <strong>Safari</strong>.',
@@ -32,20 +32,14 @@ function showInstallGuide() {
       'Scroll down and tap <strong>Add to Home Screen</strong>.',
       'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home Screen.'
     ] },
-    android: { title: 'Android (Chrome)', steps: [
-      'Open this page in <strong>Chrome</strong>.',
-      'Tap the <strong>menu</strong> (three dots) at the top right.',
-      'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
+    android: { title: 'Android (Chrome and other browsers)', steps: [
+      'Open this page in <strong>Chrome</strong> or your phone\u2019s browser.',
+      'Tap the <strong>menu</strong> (three dots, or three lines) in the corner of the screen.',
+      'Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>. On Samsung Internet, tap <strong>Add page to</strong>, then <strong>Home screen</strong>.',
       'Tap <strong>Add</strong> or <strong>Install</strong>. Then open <strong>My MCA</strong> from your Home screen.'
-    ] },
-    samsung: { title: 'Samsung phones (Samsung Internet)', steps: [
-      'Open this page in <strong>Samsung Internet</strong>.',
-      'Tap the <strong>menu</strong> button (three lines) at the bottom right.',
-      'Tap <strong>Add page to</strong>, then <strong>Home screen</strong>.',
-      'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home screen.'
     ] }
   };
-  const order = iOS ? ['iphone', 'android', 'samsung'] : (android ? ['android', 'samsung', 'iphone'] : ['iphone', 'android', 'samsung']);
+  const order = android ? ['android', 'iphone'] : ['iphone', 'android'];
   const intro = (iOS || android)
     ? 'Follow the steps for your phone.'
     : 'My MCA is made for phones. Open minecraftclubofamerica.me/app on your phone, then follow the steps for it.';
