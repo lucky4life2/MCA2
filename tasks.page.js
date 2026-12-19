@@ -783,6 +783,13 @@ const NOTIFY_SKIP_REASON = {
 // save — the assignment itself already succeeded), but always surfaces what
 // actually happened via a toast, since silently doing nothing is what made
 // this look broken in the first place.
+// Phone notification for the assignee (My MCA app). Fire and forget; the
+// server checks the task, the assignment and the person's own switches.
+function pushTaskAssignee(taskId, userId) {
+  supabase.functions.invoke('push-notify', { body: { action: 'task', taskId, userId } })
+    .catch(e => console.error('task push failed:', e));
+}
+
 async function notifyTaskAssignee(taskId, userId) {
   const name = memberName(userId) || 'the assignee';
   try {
@@ -857,6 +864,7 @@ document.getElementById('tk-save').onclick = async () => {
     // handles opt-out, missing email, self-assignment and drafts.
     if (assigneeId && (assigneeId !== previousAssigneeId || justPublished)) {
       notifyTaskAssignee(taskId, assigneeId);
+      pushTaskAssignee(taskId, assigneeId);
     }
   }
 
