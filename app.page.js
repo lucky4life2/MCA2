@@ -26,22 +26,20 @@ function showInstallGuide() {
   let steps;
   if (iOS) {
     steps = [
-      'Open this page in <strong>Safari</strong>. If you are in another browser, use its Share menu or copy the link into Safari.',
-      'Tap the <strong>Share</strong> button ' + shareIcon + ' in the toolbar.',
-      'Scroll down and tap <strong>Add to Home Screen</strong>.',
+      'Open this page in <strong>Safari</strong>.',
+      'Tap <strong>Share</strong> ' + shareIcon + ', then <strong>Add to Home Screen</strong>.',
       'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else if (android) {
     steps = [
       'Open this page in <strong>Chrome</strong>.',
-      'Tap the <strong>menu</strong> button (three dots) at the top right.',
-      'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
+      'Tap the <strong>menu</strong> (three dots), then <strong>Add to Home screen</strong>.',
       'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else {
     steps = [
       'Open this page on your phone.',
-      'On iPhone, use Safari\u2019s <strong>Share</strong> button ' + shareIcon + ' then <strong>Add to Home Screen</strong>. On Android, use Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
+      'iPhone: Safari\u2019s <strong>Share</strong> ' + shareIcon + ' then <strong>Add to Home Screen</strong>. Android: Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
       'Open <strong>My MCA</strong> from your Home Screen.'
     ];
   }
@@ -80,6 +78,10 @@ if (!session) {
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
     showRole().catch(e => console.error('role load failed:', e)),
+    loadAbout().catch(e => {
+      console.error('about load failed:', e);
+      document.getElementById('app-about').innerHTML = '<div class="app-muted">Could not load your details.</div>';
+    }),
     loadCompanyInfo().catch(e => {
       console.error('company load failed:', e);
       const msg = '<div class="app-muted">Could not load companies.</div>';
@@ -197,6 +199,53 @@ function wireSignOut() {
   });
 }
 
+// ── About you (read-only) ────────────────────────────────────
+// Same fields account.html shows. Only the display name is editable here.
+function kv(label, value) {
+  return '<div class="app-kv"><span>' + escapeHtml(label) + '</span><span>' + escapeHtml(value) + '</span></div>';
+}
+
+function membershipLabel(p) {
+  const status = p.membership_status || 'none';
+  if (status === 'none') return 'Not a member';
+  const end = p.membership_current_period_end ? new Date(p.membership_current_period_end) : null;
+  if (!end || isNaN(end.getTime()) || end.getTime() <= Date.now()) return 'Expired';
+  const word = (status === 'active' || status === 'trialing') ? 'Active' : String(status).replace(/_/g, ' ');
+  return word + ' until ' + end.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+async function loadAbout() {
+  const el = document.getElementById('app-about');
+  const [{ data: p, error }, clubRes] = await Promise.all([
+    supabase.from('profiles')
+      .select('username, minecraft_username, minecraft_verified, membership_status, membership_current_period_end')
+      .eq('id', _user.id).maybeSingle(),
+    loadMyClub()
+  ]);
+  if (error) throw error;
+  const prof = p || {};
+  const mc = prof.minecraft_username
+    ? prof.minecraft_username + (prof.minecraft_verified ? ' (verified)' : ' (not verified)')
+    : 'Not linked';
+  el.innerHTML =
+    kv('Username', prof.username || '—') +
+    kv('Minecraft', mc) +
+    kv('Membership', membershipLabel(prof)) +
+    kv('Club', clubRes);
+}
+
+async function loadMyClub() {
+  const { data: mine, error } = await supabase.from('club_members')
+    .select('club_id, status').eq('user_id', _user.id).maybeSingle();
+  if (error) { console.error('club load failed:', error.message); return '—'; }
+  if (!mine) return 'None';
+  const { data: club } = await supabase.from('club_presidents')
+    .select('club_name, region').eq('id', mine.club_id).maybeSingle();
+  if (!club) return '—';
+  const name = club.club_name + (club.region ? ' — ' + club.region : '');
+  return mine.status === 'approved' ? name : name + ' (request pending)';
+}
+
 // ── Profile ──────────────────────────────────────────────────
 async function loadProfile() {
   let res = await supabase.from('profiles')
@@ -295,23 +344,71 @@ function renderBusinesses(rows) {
   }
   const capped = rows && rows.length >= HISTORY_LIMIT;
   el.innerHTML = biz.map(a => {
-    let flow = '';
+    const held = Number(a.reserved_balance || 0);
+    let inn = 0, out = 0, recent = [];
     if (rows) {
-      let inn = 0, out = 0;
       for (const t of rows) {
         if (t.to_account_id === a.id) inn += Number(t.amount || 0);
         if (t.from_account_id === a.id) out += Number(t.amount || 0);
+        if ((t.to_account_id === a.id || t.from_account_id === a.id) && recent.length < 5) recent.push(t);
       }
-      flow = 'In ' + fmtMarks(inn) + ' · Out ' + fmtMarks(out) +
-        ' (last ' + (capped ? HISTORY_LIMIT + ' transactions' : HISTORY_DAYS + ' days') + ')';
     }
-    const held = Number(a.reserved_balance || 0);
-    return '<div class="app-item"><div>' +
-      '<div class="app-item-main">' + escapeHtml(a.name) + '</div>' +
-      '<div class="app-item-sub">' + escapeHtml(flow + (held > 0 ? (flow ? ' · ' : '') + fmtMarks(held) + ' reserved' : '') +
-        (a.is_frozen ? ' · frozen' : '')) + '</div>' +
-      '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
+    const period = capped ? 'last ' + HISTORY_LIMIT + ' transactions' : 'last ' + HISTORY_DAYS + ' days';
+    const recentHtml = !rows ? '<div class="app-muted">Could not load activity.</div>'
+      : (recent.length ? recent.map(t => {
+          const incoming = t.to_account_id === a.id;
+          return '<div class="app-item"><div>' +
+            '<div class="app-item-main">' + escapeHtml(String(t.type || '').replace(/_/g, ' ') + (t.memo ? ' — ' + t.memo : '')) + '</div>' +
+            '<div class="app-item-sub">' + escapeHtml(fmtDate(t.created_at)) + '</div></div>' +
+            '<div class="app-amt ' + (incoming ? 'app-in' : 'app-out') + '">' + escapeHtml((incoming ? '+ ' : '− ') + fmtMarks(t.amount)) + '</div></div>';
+        }).join('') : '<div class="app-muted">No activity in the ' + period + '.</div>');
+    return '<details class="app-biz" data-account="' + escapeHtml(a.id) + '">' +
+      '<summary><div class="app-item-main">' + escapeHtml(a.name) + '</div>' +
+      '<div class="app-amt" style="margin-left:auto;">' + escapeHtml(fmtMarks(a.balance)) + '</div></summary>' +
+      '<div class="app-biz-body">' +
+      kv('Available', fmtMarks(a.balance)) +
+      kv('Reserved', fmtMarks(held)) +
+      kv('Status', a.is_frozen ? 'Frozen' : 'Active') +
+      (rows ? kv('Money in (' + period + ')', fmtMarks(inn)) + kv('Money out (' + period + ')', fmtMarks(out)) : '') +
+      '<div class="app-sub-title">People with access</div>' +
+      '<div class="app-biz-people"><div class="app-muted">Open to load…</div></div>' +
+      '<div class="app-sub-title">Recent activity</div>' + recentHtml +
+      '</div></details>';
   }).join('');
+  // toggle does not bubble, so listen in the capture phase.
+  el.addEventListener('toggle', onBizToggle, true);
+}
+
+// People with access to a business wallet, loaded the first time it is opened.
+// Read-only. What this member is allowed to see is decided by RLS on the
+// server; a restricted view simply lists fewer people.
+async function onBizToggle(ev) {
+  const d = ev.target;
+  if (!d.classList || !d.classList.contains('app-biz') || !d.open || d.dataset.loaded) return;
+  d.dataset.loaded = '1';
+  const slot = d.querySelector('.app-biz-people');
+  slot.innerHTML = '<div class="app-muted">Loading…</div>';
+  try {
+    const { data: members, error } = await supabase.from('economy_account_members')
+      .select('*').eq('account_id', d.dataset.account);
+    if (error) throw error;
+    if (!members || !members.length) { slot.innerHTML = '<div class="app-muted">No one listed.</div>'; return; }
+    const ids = Array.from(new Set(members.map(m => m.user_id).filter(Boolean)));
+    const { data: profs } = await supabase.from('public_profiles').select('id,username,display_name').in('id', ids);
+    const byId = new Map((profs || []).map(p => [p.id, p]));
+    slot.innerHTML = members.map(m => {
+      const p = byId.get(m.user_id) || {};
+      const name = p.display_name || p.username || 'Member';
+      const you = m.user_id === _user.id ? ' (you)' : '';
+      const role = m.role ? String(m.role).replace(/_/g, ' ') : '';
+      return '<div class="app-item"><div class="app-item-main">' + escapeHtml(name + you) + '</div>' +
+        (role ? '<div class="app-item-sub" style="margin:0;">' + escapeHtml(role) + '</div>' : '') + '</div>';
+    }).join('');
+  } catch (e) {
+    console.error('business members failed:', e);
+    d.dataset.loaded = '';
+    slot.innerHTML = '<div class="app-muted">Could not load people.</div>';
+  }
 }
 
 function renderActivity(rows, ids) {
