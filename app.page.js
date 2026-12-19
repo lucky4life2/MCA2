@@ -461,6 +461,8 @@ async function wireNotifications() {
   const recheck = document.getElementById('app-push-recheck');
   const fail = msg => showError(errEl, { message: msg });
   const clearErr = () => { errEl.textContent = ''; errEl.style.display = 'none'; };
+  const { data: me } = await supabase.from('profiles').select('age_band').eq('id', _user.id).maybeSingle();
+  if (me && me.age_band === 'under_13') return;
   card.hidden = false;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     status.textContent = 'This phone or browser can\u2019t receive notifications here. On iPhone, open the app from your Home Screen.';
