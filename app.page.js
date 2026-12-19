@@ -69,6 +69,23 @@ const OFFICER_FLAGS = [
   ['can_issue_shares', 'Issue shares'], ['can_pay_dividends', 'Pay dividends'], ['can_publish_reports', 'Publish reports']
 ];
 
+// Which permissions each role may have. Picking a role shows only these and
+// ticks the ones you hold yourself. The server still enforces every rule.
+const ROLE_FLAGS = {
+  officer: ['can_publish_reports'],
+  manager: ['can_manage_profile', 'can_manage_funds', 'can_pay_dividends', 'can_publish_reports'],
+  co_owner: ['can_manage_profile', 'can_manage_funds', 'can_manage_members', 'can_issue_shares', 'can_pay_dividends', 'can_publish_reports']
+};
+
+function applyRolePreset(box) {
+  const allowed = ROLE_FLAGS[box.querySelector('.app-off-role').value] || [];
+  box.querySelectorAll('input[data-flag]').forEach(i => {
+    const ok = allowed.includes(i.dataset.flag);
+    i.closest('label').style.display = ok ? '' : 'none';
+    i.checked = ok && !i.disabled;
+  });
+}
+
 const HISTORY_DAYS = 30;
 const HISTORY_LIMIT = 200;
 
@@ -168,6 +185,7 @@ async function loadCompanyInfo() {
     }).join('');
     compEl.addEventListener('toggle', onCompanyToggle, true);
     compEl.addEventListener('click', onCompanyClick);
+    compEl.addEventListener('change', onRoleChange);
   }
 
   if (!holdings || !holdings.length) {
@@ -199,7 +217,7 @@ function addOfficerFormHtml(r) {
   return '<div class="app-sub-title">Add an officer</div>' +
     '<div class="app-add-officer">' +
     '<div class="form-group"><label class="form-label">Username</label><input type="text" class="form-input app-off-username" placeholder="username" autocapitalize="none" autocomplete="off"></div>' +
-    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="co_owner">Co-owner</option><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
+    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="officer">Officer</option><option value="manager">Manager</option><option value="co_owner">Co-owner</option></select></div>' +
     '<div class="form-group"><label class="form-label">Permissions</label>' + boxes +
     '<div class="form-hint">You can only give permissions you have yourself. They apply to this company only.</div></div>' +
     '<div class="form-error app-off-err"></div><div class="form-success app-off-ok"></div>' +
@@ -212,7 +230,16 @@ async function onCompanyToggle(ev) {
   const d = ev.target;
   if (!d.classList || !d.classList.contains('app-biz') || !d.dataset.company || !d.open || d.dataset.loaded) return;
   d.dataset.loaded = '1';
+  const addBox = d.querySelector('.app-add-officer');
+  if (addBox) applyRolePreset(addBox);
   await loadOfficers(d);
+}
+
+function onRoleChange(ev) {
+  const sel = ev.target;
+  if (!sel.classList || !sel.classList.contains('app-off-role')) return;
+  const box = sel.closest('.app-add-officer');
+  if (box) applyRolePreset(box);
 }
 
 async function loadOfficers(d) {
