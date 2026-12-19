@@ -94,6 +94,9 @@
     .form-success { font-size: 13px; color: #2d7d2f; margin-top: 6px; display: none; }
     .btn { font-size: 14px; font-weight: 600; padding: 12px 20px; border-radius: 10px; cursor: pointer; border: none; font-family: inherit; }
     .btn-primary { background: var(--blue); color: #fff; }
+    .app-news-body { padding: 0 0 12px; font-size: 14px; line-height: 1.5; }
+    .app-news-body a { display: inline-block; margin-top: 8px; font-weight: 600; }
+    .app-news-all { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 600; }
     .app-biz { border-bottom: 1px solid var(--border); }
     .app-biz:last-child { border-bottom: none; }
     .app-biz > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; }
@@ -252,6 +255,10 @@
           <button type="button" class="app-seg-btn" data-theme-choice="light" aria-pressed="false">Light</button>
           <button type="button" class="app-seg-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
         </div>
+      </div>
+      <div class="app-card">
+        <div class="app-card-title">Latest News</div>
+        <div id="app-news"><div class="app-muted">Loading…</div></div>
       </div>
       <div class="app-more-footer" id="app-more-footer"></div>
     </section>
