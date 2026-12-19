@@ -475,6 +475,9 @@ async function wireNotifications() {
   async function paint() {
     const on = !!sub && Notification.permission === 'granted';
     toggle.textContent = on ? 'Turn off notifications' : 'Turn on notifications';
+    // The site's busy-label animation can leave a stale fixed width on the
+    // button, which clips the new text. Let it size itself.
+    toggle.style.width = '';
     opts.hidden = !on;
     const denied = Notification.permission === 'denied';
     help.hidden = !denied;
@@ -482,7 +485,7 @@ async function wireNotifications() {
     if (denied) {
       status.textContent = 'Notifications are turned off for this app on your phone. A website can\u2019t change that for you, but it only takes a moment in Settings.';
     } else {
-      status.textContent = on ? 'On for this phone. Choose what you want to hear about.' : '';
+      status.textContent = '';
     }
     status.hidden = !status.textContent;
     if (on) {
@@ -520,7 +523,11 @@ async function wireNotifications() {
     } catch (e) {
       console.error('notifications toggle failed:', e);
       fail(e.message || 'Something went wrong. Try again.');
-    } finally { toggle.disabled = false; }
+    } finally {
+      toggle.disabled = false;
+      // Runs after the site's busy-label animation has finished.
+      setTimeout(() => { toggle.style.width = ''; }, 400);
+    }
   });
 
   opts.addEventListener('change', async (ev) => {
