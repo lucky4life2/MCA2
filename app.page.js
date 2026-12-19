@@ -1,4 +1,4 @@
-import { supabase } from './supabase.js';
+import { supabase, signOut } from './supabase.js';
 import {
   fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
   showError, showSuccess, clearMessages
@@ -29,20 +29,20 @@ function showInstallGuide() {
       'Open this page in <strong>Safari</strong>. If you are in another browser, use its Share menu or copy the link into Safari.',
       'Tap the <strong>Share</strong> button ' + shareIcon + ' in the toolbar.',
       'Scroll down and tap <strong>Add to Home Screen</strong>.',
-      'Tap <strong>Add</strong>, then open <strong>MCA Home</strong> from your Home Screen.'
+      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else if (android) {
     steps = [
       'Open this page in <strong>Chrome</strong>.',
       'Tap the <strong>menu</strong> button (three dots) at the top right.',
       'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
-      'Tap <strong>Add</strong>, then open <strong>MCA Home</strong> from your Home Screen.'
+      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else {
     steps = [
       'Open this page on your phone.',
       'On iPhone, use Safari\u2019s <strong>Share</strong> button ' + shareIcon + ' then <strong>Add to Home Screen</strong>. On Android, use Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
-      'Open <strong>MCA Home</strong> from your Home Screen.'
+      'Open <strong>My MCA</strong> from your Home Screen.'
     ];
   }
   // Steps are fixed text written above; nothing from the page URL or user data is inserted.
@@ -75,6 +75,7 @@ if (!session) {
   // Wire the buttons first so they work even if a data call is slow or fails.
   wireProfile();
   wireTabs();
+  wireSignOut();
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
@@ -181,6 +182,19 @@ function mountFooter() {
   const footer = document.querySelector('body > footer');
   if (footer) { slot.innerHTML = ''; slot.appendChild(footer); }
   else slot.innerHTML = '<div class="app-muted">Links are still loading. Try again in a moment.</div>';
+}
+
+// ── Sign out ─────────────────────────────────────────────────
+// Uses the site's own signOut() (ends any role preview first), then reloads
+// to the signed-out screen, where Sign In lets someone use another account.
+function wireSignOut() {
+  const btn = document.getElementById('app-sign-out');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try { await signOut(); }
+    catch (e) { console.error('sign out failed:', e); }
+    location.reload();
+  });
 }
 
 // ── Profile ──────────────────────────────────────────────────
