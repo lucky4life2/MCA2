@@ -1,4 +1,4 @@
-import { supabase, hasPermission } from './supabase.js';
+import { supabase } from './supabase.js';
 import { fmtMarks, fmtDate, escapeHtml, loadMyAccounts, showError, showSuccess, clearMessages } from './economy.js';
 
 // "My MCA" home page. Read-only summary of what the site already shows on
@@ -29,14 +29,24 @@ if (!session) {
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
-    showAdminButton().catch(e => console.error('admin check failed:', e))
+    showRole().catch(e => console.error('role load failed:', e))
   ]);
 }
 
-async function showAdminButton() {
-  // Same server-side permission the rest of the site uses for the admin area.
-  const ok = await hasPermission('can_view_admin');
-  if (ok) document.getElementById('app-admin-btn').style.display = '';
+// Plain label showing the member's highest role (no link). Roles come from
+// the same user_roles/roles tables account.html reads.
+async function showRole() {
+  const { data, error } = await supabase
+    .from('user_roles')
+    .select('roles(name, label, level)')
+    .eq('user_id', _user.id);
+  if (error) { console.error('role load failed:', error.message); return; }
+  const rows = (data || []).filter(r => r.roles);
+  if (!rows.length) return;
+  rows.sort((x, y) => (y.roles.level || 0) - (x.roles.level || 0));
+  const el = document.getElementById('app-role');
+  el.textContent = rows[0].roles.label || rows[0].roles.name;
+  el.style.display = '';
 }
 
 // ── Tabs and refresh (all in-page; nothing navigates away) ─────
@@ -45,15 +55,23 @@ function wireTabs() {
   function show(name) {
     tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     document.querySelectorAll('.app-panel').forEach(p => { p.hidden = (p.id !== 'panel-' + name); });
+    if (name === 'more') mountFooter();
     window.scrollTo(0, 0);
   }
   tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
-  document.getElementById('app-refresh').addEventListener('click', async (e) => {
-    const b = e.currentTarget;
-    b.disabled = true;
-    await Promise.all([loadProfile(), loadMoney()]);
-    b.disabled = false;
-  });
+  // Full reload: refreshes the data and also picks up a newer version of the page.
+  document.getElementById('app-refresh').addEventListener('click', () => location.reload());
+}
+
+// nav.js adds the site footer (social and legal links) to the end of <body>.
+// It stays hidden there; the More tab moves it into the app so the legal
+// links are one tap away but never sit below the content.
+function mountFooter() {
+  const slot = document.getElementById('app-more-footer');
+  if (slot.querySelector('footer')) return;
+  const footer = document.querySelector('body > footer');
+  if (footer) { slot.innerHTML = ''; slot.appendChild(footer); }
+  else slot.innerHTML = '<div class="app-muted">Links are still loading. Try again in a moment.</div>';
 }
 
 // ── Profile ──────────────────────────────────────────────────
