@@ -456,7 +456,6 @@ async function wireNotifications() {
   const toggle = document.getElementById('app-push-toggle');
   const opts = document.getElementById('app-push-options');
   const errEl = document.getElementById('app-push-error');
-  const test = document.getElementById('app-push-test');
   const help = document.getElementById('app-push-help');
   const recheck = document.getElementById('app-push-recheck');
   const fail = msg => showError(errEl, { message: msg });
@@ -476,6 +475,9 @@ async function wireNotifications() {
   async function paint() {
     const on = !!sub && Notification.permission === 'granted';
     toggle.textContent = on ? 'Turn off notifications' : 'Turn on notifications';
+    // The site's busy-label animation can leave a stale fixed width on the
+    // button, which clips the new text. Let it size itself.
+    toggle.style.width = '';
     opts.hidden = !on;
     const denied = Notification.permission === 'denied';
     help.hidden = !denied;
@@ -483,7 +485,7 @@ async function wireNotifications() {
     if (denied) {
       status.textContent = 'Notifications are turned off for this app on your phone. A website can\u2019t change that for you, but it only takes a moment in Settings.';
     } else {
-      status.textContent = on ? 'On for this phone. Choose what you want to hear about.' : '';
+      status.textContent = '';
     }
     status.hidden = !status.textContent;
     if (on) {
@@ -521,7 +523,11 @@ async function wireNotifications() {
     } catch (e) {
       console.error('notifications toggle failed:', e);
       fail(e.message || 'Something went wrong. Try again.');
-    } finally { toggle.disabled = false; }
+    } finally {
+      toggle.disabled = false;
+      // Runs after the site's busy-label animation has finished.
+      setTimeout(() => { toggle.style.width = ''; }, 400);
+    }
   });
 
   opts.addEventListener('change', async (ev) => {
@@ -531,16 +537,6 @@ async function wireNotifications() {
     const { error } = await supabase.from('push_subscriptions').update({ prefs: next }).eq('endpoint', sub.endpoint);
     if (error) { box.checked = !box.checked; fail('Could not save that. Try again.'); return; }
     prefs = next;
-  });
-
-  test.addEventListener('click', async () => {
-    clearErr();
-    test.disabled = true;
-    try {
-      const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'test', endpoint: sub && sub.endpoint } });
-      if (error || (data && data.error)) throw new Error((data && data.error) || 'Could not send the test.');
-    } catch (e) { fail(e.message); }
-    finally { test.disabled = false; }
   });
 
   recheck.addEventListener('click', async () => {
