@@ -484,17 +484,11 @@ function membershipLabel(p) {
   return word + ' until ' + end.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-// Both come from the signed-in account itself, so nothing extra is fetched.
+// Comes from the signed-in account itself, so nothing extra is fetched.
 function memberSince(u) {
   const d = u && u.created_at ? new Date(u.created_at) : null;
   return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '\u2014';
 }
-function signInMethods(u) {
-  const names = { email: 'Email and password', discord: 'Discord', google: 'Google' };
-  const list = ((u && u.identities) || []).map(i => names[i.provider] || (i.provider ? i.provider.charAt(0).toUpperCase() + i.provider.slice(1) : '')).filter(Boolean);
-  return list.length ? Array.from(new Set(list)).join(', ') : '\u2014';
-}
-
 async function loadAbout() {
   const el = document.getElementById('app-about');
   const [{ data: p, error }, clubRes] = await Promise.all([
@@ -510,9 +504,7 @@ async function loadAbout() {
     : 'Not linked';
   el.innerHTML =
     kv('Username', prof.username || '—') +
-    kv('Email', _user.email || '—') +
     kv('Member since', memberSince(_user)) +
-    kv('Sign-in', signInMethods(_user)) +
     kv('Minecraft', mc) +
     kv('Membership', membershipLabel(prof)) +
     kv('Club', clubRes);
