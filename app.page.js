@@ -481,8 +481,9 @@ async function wireNotifications() {
     if (denied) {
       status.textContent = 'Notifications are turned off for this app on your phone. A website can\u2019t change that for you, but it only takes a moment in Settings.';
     } else {
-      status.textContent = on ? 'On for this phone. Choose what you want to hear about.' : 'Get a ping on this phone, even when the app is closed.';
+      status.textContent = on ? 'On for this phone. Choose what you want to hear about.' : '';
     }
+    status.hidden = !status.textContent;
     if (on) {
       const { data } = await supabase.from('push_subscriptions').select('prefs').eq('endpoint', sub.endpoint).maybeSingle();
       prefs = (data && data.prefs) || prefs;
