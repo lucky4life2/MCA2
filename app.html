@@ -94,6 +94,8 @@
     .form-success { font-size: 13px; color: #2d7d2f; margin-top: 6px; display: none; }
     .btn { font-size: 14px; font-weight: 600; padding: 12px 20px; border-radius: 10px; cursor: pointer; border: none; font-family: inherit; }
     .btn-primary { background: var(--blue); color: #fff; }
+    .app-push-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 15px; }
+    .app-push-row input { width: 22px; height: 22px; accent-color: var(--blue); }
     .app-biz { border-bottom: 1px solid var(--border); }
     .app-biz:last-child { border-bottom: none; }
     .app-biz > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; }
@@ -237,6 +239,16 @@
       <div class="app-card">
         <div class="app-card-title">About You</div>
         <div id="app-about"><div class="app-muted">Loading…</div></div>
+      </div>
+      <div class="app-card" id="app-push-card" hidden>
+        <div class="app-card-title">Notifications</div>
+        <p class="app-muted" id="app-push-status" style="margin:0 0 12px;"></p>
+        <button class="btn btn-primary" id="app-push-toggle" type="button">Turn on notifications</button>
+        <div id="app-push-options" hidden>
+          <div class="app-push-row"><label for="push-news">New news articles</label><input type="checkbox" id="push-news" data-push-pref="news"></div>
+          <button class="btn app-btn-out" id="app-push-test" type="button" style="margin-top:12px;">Send a test</button>
+        </div>
+        <div class="form-error" id="app-push-error"></div>
       </div>
       <div class="app-card">
         <div class="app-card-title">Account</div>

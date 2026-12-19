@@ -87,6 +87,7 @@ if (!session) {
   wireTabs();
   wireSignOut();
   wireTheme();
+  wireNotifications().catch(e => console.error('notifications setup failed:', e));
   wireTransfer();
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
@@ -435,6 +436,100 @@ function mountFooter() {
 // ── Appearance ───────────────────────────────────────────────
 // Same storage key and rules as the site toggle in nav.js: a saved choice
 // wins, otherwise the phone's setting decides. "Phone" clears the choice.
+// ── Notifications ────────────────────────────────────────────
+// Web push. The server (push-notify) sends; this device signs up, and the
+// switches below are saved on this device's row. A phone only offers push
+// to an installed app, which is the only way this page runs.
+function b64ToBytes(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+
+async function wireNotifications() {
+  const card = document.getElementById('app-push-card');
+  const status = document.getElementById('app-push-status');
+  const toggle = document.getElementById('app-push-toggle');
+  const opts = document.getElementById('app-push-options');
+  const errEl = document.getElementById('app-push-error');
+  const test = document.getElementById('app-push-test');
+  card.hidden = false;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    status.textContent = 'This phone or browser can\u2019t receive notifications here. On iPhone, open the app from your Home Screen.';
+    toggle.hidden = true;
+    return;
+  }
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  let prefs = { news: true };
+
+  async function paint() {
+    const on = !!sub && Notification.permission === 'granted';
+    toggle.textContent = on ? 'Turn off notifications' : 'Turn on notifications';
+    opts.hidden = !on;
+    if (Notification.permission === 'denied') {
+      status.textContent = 'Notifications are blocked for this app. Allow them in your phone\u2019s settings, then come back.';
+      toggle.hidden = true;
+    } else {
+      status.textContent = on ? 'On for this phone. Choose what you want to hear about.' : 'Get a ping on this phone, even when the app is closed.';
+    }
+    if (on) {
+      const { data } = await supabase.from('push_subscriptions').select('prefs').eq('endpoint', sub.endpoint).maybeSingle();
+      prefs = (data && data.prefs) || prefs;
+      opts.querySelectorAll('[data-push-pref]').forEach(box => { box.checked = prefs[box.dataset.pushPref] !== false; });
+    }
+  }
+
+  toggle.addEventListener('click', async () => {
+    errEl.textContent = '';
+    toggle.disabled = true;
+    try {
+      if (sub) {
+        const endpoint = sub.endpoint;
+        await sub.unsubscribe();
+        sub = null;
+        await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
+      } else {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { await paint(); return; }
+        const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'key' } });
+        if (error || !data || !data.key) throw new Error('Notifications aren\u2019t set up on the server yet.');
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(data.key) });
+        const j = sub.toJSON();
+        const { error: saveErr } = await supabase.rpc('push_save_subscription', {
+          p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_prefs: prefs
+        });
+        if (saveErr) { await sub.unsubscribe(); sub = null; throw saveErr; }
+      }
+      await paint();
+    } catch (e) {
+      console.error('notifications toggle failed:', e);
+      errEl.textContent = e.message || 'Something went wrong. Try again.';
+    } finally { toggle.disabled = false; }
+  });
+
+  opts.addEventListener('change', async (ev) => {
+    const box = ev.target.closest('[data-push-pref]');
+    if (!box || !sub) return;
+    const next = Object.assign({}, prefs, { [box.dataset.pushPref]: box.checked });
+    const { error } = await supabase.from('push_subscriptions').update({ prefs: next }).eq('endpoint', sub.endpoint);
+    if (error) { box.checked = !box.checked; errEl.textContent = 'Could not save that. Try again.'; return; }
+    prefs = next;
+  });
+
+  test.addEventListener('click', async () => {
+    errEl.textContent = '';
+    test.disabled = true;
+    try {
+      const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'test', endpoint: sub && sub.endpoint } });
+      if (error || (data && data.error)) throw new Error((data && data.error) || 'Could not send the test.');
+    } catch (e) { errEl.textContent = e.message; }
+    finally { test.disabled = false; }
+  });
+
+  await paint();
+}
+
 function wireTheme() {
   const root = document.documentElement;
   const btns = Array.from(document.querySelectorAll('[data-theme-choice]'));

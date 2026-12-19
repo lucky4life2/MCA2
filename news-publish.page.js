@@ -905,6 +905,13 @@ npBody.addEventListener('drop', async e => {
   if (picked.length > files.length) toast('Skipped ' + (picked.length - files.length) + ' non-image file' + (picked.length - files.length === 1 ? '' : 's') + '.', true);
 });
 
+// Phone notifications for the My MCA app. Fire and forget: the email result
+// above is what the editor sees, and a missing push setup must not get in the way.
+async function notifyPush(articleId) {
+  try { await supabase.functions.invoke('push-notify', { body: { action: 'news', articleId } }); }
+  catch (e) { console.error('push notify failed:', e); }
+}
+
 // ── Email subscribers when an article goes live ────────────────
 async function notifySubscribers(articleId) {
   try {
@@ -918,6 +925,7 @@ async function notifySubscribers(articleId) {
       },
       body: JSON.stringify({ articleId }),
     });
+    notifyPush(articleId);
     const result = await res.json();
     if (!res.ok || result.error) {
       toast('Published, but notification emails failed: ' + (result.error || 'unknown error'), true);
