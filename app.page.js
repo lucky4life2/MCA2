@@ -457,6 +457,10 @@ async function wireNotifications() {
   const opts = document.getElementById('app-push-options');
   const errEl = document.getElementById('app-push-error');
   const test = document.getElementById('app-push-test');
+  const help = document.getElementById('app-push-help');
+  const recheck = document.getElementById('app-push-recheck');
+  const fail = msg => showError(errEl, { message: msg });
+  const clearErr = () => { errEl.textContent = ''; errEl.style.display = 'none'; };
   card.hidden = false;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     status.textContent = 'This phone or browser can\u2019t receive notifications here. On iPhone, open the app from your Home Screen.';
@@ -471,9 +475,11 @@ async function wireNotifications() {
     const on = !!sub && Notification.permission === 'granted';
     toggle.textContent = on ? 'Turn off notifications' : 'Turn on notifications';
     opts.hidden = !on;
-    if (Notification.permission === 'denied') {
-      status.textContent = 'Notifications are blocked for this app. Allow them in your phone\u2019s settings, then come back.';
-      toggle.hidden = true;
+    const denied = Notification.permission === 'denied';
+    help.hidden = !denied;
+    toggle.hidden = denied;
+    if (denied) {
+      status.textContent = 'Notifications are turned off for this app on your phone. A website can\u2019t change that for you, but it only takes a moment in Settings.';
     } else {
       status.textContent = on ? 'On for this phone. Choose what you want to hear about.' : 'Get a ping on this phone, even when the app is closed.';
     }
@@ -485,7 +491,7 @@ async function wireNotifications() {
   }
 
   toggle.addEventListener('click', async () => {
-    errEl.textContent = '';
+    clearErr();
     toggle.disabled = true;
     try {
       if (sub) {
@@ -497,7 +503,10 @@ async function wireNotifications() {
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') { await paint(); return; }
         const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'key' } });
-        if (error || !data || !data.key) throw new Error('Notifications aren\u2019t set up on the server yet.');
+        if (error || !data || !data.key) {
+          console.error('push key failed:', error);
+          throw new Error('Notifications aren\u2019t switched on at the server yet. Please tell an admin.');
+        }
         sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(data.key) });
         const j = sub.toJSON();
         const { error: saveErr } = await supabase.rpc('push_save_subscription', {
@@ -508,7 +517,7 @@ async function wireNotifications() {
       await paint();
     } catch (e) {
       console.error('notifications toggle failed:', e);
-      errEl.textContent = e.message || 'Something went wrong. Try again.';
+      fail(e.message || 'Something went wrong. Try again.');
     } finally { toggle.disabled = false; }
   });
 
@@ -517,19 +526,31 @@ async function wireNotifications() {
     if (!box || !sub) return;
     const next = Object.assign({}, prefs, { [box.dataset.pushPref]: box.checked });
     const { error } = await supabase.from('push_subscriptions').update({ prefs: next }).eq('endpoint', sub.endpoint);
-    if (error) { box.checked = !box.checked; errEl.textContent = 'Could not save that. Try again.'; return; }
+    if (error) { box.checked = !box.checked; fail('Could not save that. Try again.'); return; }
     prefs = next;
   });
 
   test.addEventListener('click', async () => {
-    errEl.textContent = '';
+    clearErr();
     test.disabled = true;
     try {
       const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'test', endpoint: sub && sub.endpoint } });
       if (error || (data && data.error)) throw new Error((data && data.error) || 'Could not send the test.');
-    } catch (e) { errEl.textContent = e.message; }
+    } catch (e) { fail(e.message); }
     finally { test.disabled = false; }
   });
+
+  recheck.addEventListener('click', async () => {
+    clearErr();
+    if (Notification.permission === 'denied') {
+      fail('Still turned off. Change it in Settings first, then tap this again.');
+      return;
+    }
+    await paint();
+  });
+
+  // Back from Settings: look again without needing a tap.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) paint().catch(() => {}); });
 
   await paint();
 }
