@@ -97,6 +97,10 @@ if (!session) {
       console.error('about load failed:', e);
       document.getElementById('app-about').innerHTML = '<div class="app-muted">Could not load your details.</div>';
     }),
+    loadNews().catch(e => {
+      console.error('news load failed:', e);
+      document.getElementById('app-news').innerHTML = '<div class="app-muted">Could not load the news.</div>';
+    }),
     loadCompanyInfo().catch(e => {
       console.error('company load failed:', e);
       const msg = '<div class="app-muted">Could not load companies.</div>';
@@ -584,6 +588,24 @@ function memberSince(u) {
   const d = u && u.created_at ? new Date(u.created_at) : null;
   return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '\u2014';
 }
+// The five newest published articles. Tapping one opens its summary; the link
+// goes to the full article page. Same public rows the news page shows.
+async function loadNews() {
+  const el = document.getElementById('app-news');
+  const { data, error } = await supabase.from('news_articles')
+    .select('id,title,slug,summary,category,published_at')
+    .eq('status', 'published').order('published_at', { ascending: false }).limit(5);
+  if (error) throw error;
+  if (!data || !data.length) { el.innerHTML = '<div class="app-muted">No news yet.</div>'; return; }
+  el.innerHTML = data.map(a => {
+    const link = a.slug ? 'article.html?slug=' + encodeURIComponent(a.slug) : 'news.html';
+    return '<details class="app-biz"><summary><div><div class="app-item-main">' + escapeHtml(a.title || 'Untitled') + '</div>' +
+      '<div class="app-item-sub">' + escapeHtml([a.category, a.published_at ? new Date(a.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ')) + '</div></div></summary>' +
+      '<div class="app-news-body">' + (a.summary ? escapeHtml(a.summary) + '<br>' : '') +
+      '<a href="' + link + '">Read the full article</a></div></details>';
+  }).join('') + '<a class="app-news-all" href="news.html">See all news</a>';
+}
+
 async function loadAbout() {
   const el = document.getElementById('app-about');
   const [{ data: p, error }, clubRes] = await Promise.all([
