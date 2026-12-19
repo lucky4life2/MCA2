@@ -4,7 +4,7 @@ import {
   showError, showSuccess, clearMessages, newToken
 } from './economy.js';
 
-// "My MCA" home page. Read-only summary of what the site already shows on
+// "MyMCA" home page. Read-only summary of what the site already shows on
 // economy.html and account.html, plus a display-name editor and an Admin
 // shortcut. Nothing here decides what anyone may do: the economy_* RPCs,
 // RLS and user_has_permission() do. A hidden button is a convenience only.
@@ -30,22 +30,22 @@ function showInstallGuide() {
       'Open this page in <strong>Safari</strong>.',
       'Tap the <strong>Share</strong> button ' + shareIcon + ' at the bottom (or top) of the screen.',
       'Scroll down and tap <strong>Add to Home Screen</strong>.',
-      'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home Screen.'
+      'Tap <strong>Add</strong>. Then open <strong>MyMCA</strong> from your Home Screen.'
     ] },
     android: { title: 'Android (Chrome and other browsers)', steps: [
       'Open this page in <strong>Chrome</strong> or your phone\u2019s browser.',
       'Tap the <strong>menu</strong> (three dots, or three lines) in the corner of the screen.',
       'Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>. On Samsung Internet, tap <strong>Add page to</strong>, then <strong>Home screen</strong>.',
-      'Tap <strong>Add</strong> or <strong>Install</strong>. Then open <strong>My MCA</strong> from your Home screen.'
+      'Tap <strong>Add</strong> or <strong>Install</strong>. Then open <strong>MyMCA</strong> from your Home screen.'
     ] }
   };
   const order = android ? ['android', 'iphone'] : ['iphone', 'android'];
   const intro = (iOS || android)
     ? 'Follow the steps for your phone.'
-    : 'My MCA is made for phones. Open minecraftclubofamerica.me/app on your phone, then follow the steps for it.';
+    : 'MyMCA is made for phones. Open minecraftclubofamerica.me/app on your phone, then follow the steps for it.';
 
   document.getElementById('app-steps-intro').textContent = intro;
-  document.getElementById('app-install-after').textContent = 'Always open My MCA from your phone\u2019s Home Screen.';
+  document.getElementById('app-install-after').textContent = 'Always open MyMCA from your phone\u2019s Home Screen.';
   // Everything below is fixed text written above; nothing from the page URL or user data is inserted.
   document.getElementById('app-install-sections').innerHTML = order.map(k =>
     '<h3 class="app-steps-sub">' + sections[k].title + '</h3>' +
