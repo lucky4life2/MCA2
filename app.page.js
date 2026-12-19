@@ -51,7 +51,7 @@ function showInstallGuide() {
     : 'My MCA is made for phones. Open minecraftclubofamerica.me/app on your phone, then follow the steps for it.';
 
   document.getElementById('app-steps-intro').textContent = intro;
-  document.getElementById('app-install-after').textContent = 'Always open My MCA from the new Home Screen icon. This page only shows the app from there.';
+  document.getElementById('app-install-after').textContent = 'Always open My MCA from your phone\u2019s Home Screen.';
   // Everything below is fixed text written above; nothing from the page URL or user data is inserted.
   document.getElementById('app-install-sections').innerHTML = order.map(k =>
     '<h3 class="app-steps-sub">' + sections[k].title + '</h3>' +
