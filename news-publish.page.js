@@ -905,7 +905,7 @@ npBody.addEventListener('drop', async e => {
   if (picked.length > files.length) toast('Skipped ' + (picked.length - files.length) + ' non-image file' + (picked.length - files.length === 1 ? '' : 's') + '.', true);
 });
 
-// Phone notifications for the My MCA app. Fire and forget: the email result
+// Phone notifications for the MyMCA app. Fire and forget: the email result
 // above is what the editor sees, and a missing push setup must not get in the way.
 async function notifyPush(articleId) {
   try { await supabase.functions.invoke('push-notify', { body: { action: 'news', articleId } }); }

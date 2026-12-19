@@ -76,7 +76,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
-  const title = String(data.title || 'My MCA').slice(0, 120);
+  const title = String(data.title || 'MyMCA').slice(0, 120);
   event.waitUntil(self.registration.showNotification(title, {
     body: String(data.body || '').slice(0, 240),
     icon: '/images/icons/icon-192.png',

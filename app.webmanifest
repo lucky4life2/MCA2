@@ -1,6 +1,6 @@
 {
-  "name": "My MCA",
-  "short_name": "My MCA",
+  "name": "MyMCA",
+  "short_name": "MyMCA",
   "description": "Your Marks, businesses and recent activity at the Minecraft Club of America.",
   "start_url": "/app",
   "scope": "/app",
