@@ -1,0 +1,178 @@
+import { supabase, hasPermission } from './supabase.js';
+import { fmtMarks, fmtDate, escapeHtml, loadMyAccounts, showError, showSuccess, clearMessages } from './economy.js';
+
+// "My MCA" home page. Read-only summary of what the site already shows on
+// economy.html and account.html, plus a display-name editor and an Admin
+// shortcut. Nothing here decides what anyone may do: the economy_* RPCs,
+// RLS and user_has_permission() do. A hidden button is a convenience only.
+
+// member-gate.js shows the right message when this visitor may not use the
+// page; in that case never resolve, so nothing below loads member-only data.
+if (window._mcaMemberGate && !(await window._mcaMemberGate)) await new Promise(() => {});
+
+const HISTORY_DAYS = 30;
+const HISTORY_LIMIT = 200;
+
+let _user = null;
+let _profile = null;
+let _accounts = [];
+
+const { data: { session } } = await supabase.auth.getSession();
+if (!session) {
+  document.getElementById('app-signed-out').style.display = '';
+} else {
+  _user = session.user;
+  document.getElementById('app-main').style.display = '';
+  await Promise.all([loadProfile(), loadMoney(), showAdminButton()]);
+  wireProfile();
+}
+
+async function showAdminButton() {
+  // Same server-side permission the rest of the site uses for the admin area.
+  const ok = await hasPermission('can_view_admin');
+  if (ok) document.getElementById('app-admin-btn').style.display = '';
+}
+
+// ── Profile ──────────────────────────────────────────────────
+async function loadProfile() {
+  let res = await supabase.from('profiles')
+    .select('display_name, username, profile_version').eq('id', _user.id).maybeSingle();
+  if (res.error) {
+    // Older schema without profile_version: fall back to the plain columns.
+    res = await supabase.from('profiles')
+      .select('display_name, username').eq('id', _user.id).maybeSingle();
+  }
+  _profile = res.data || {};
+  const name = _profile.display_name || _profile.username || '';
+  document.getElementById('app-greeting').textContent = name ? 'Hi, ' + name : 'Welcome';
+  document.getElementById('app-display-name').value = _profile.display_name || '';
+}
+
+function wireProfile() {
+  document.getElementById('app-save-profile').addEventListener('click', async () => {
+    const btn = document.getElementById('app-save-profile');
+    const errEl = document.getElementById('app-profile-error');
+    const okEl = document.getElementById('app-profile-success');
+    clearMessages(errEl, okEl);
+
+    const display_name = document.getElementById('app-display-name').value.trim();
+    if (Array.from(display_name).length > 40) {
+      showError(errEl, { message: 'Display name must be 40 characters or fewer.' });
+      return;
+    }
+
+    btn.disabled = true;
+    // Same optimistic-concurrency save account.page.js uses: profile_version
+    // is bumped by a DB trigger, so a stale page matches zero rows instead of
+    // overwriting an edit made on another device.
+    let q = supabase.from('profiles').update({ display_name }).eq('id', _user.id);
+    if (_profile.profile_version != null) q = q.eq('profile_version', _profile.profile_version);
+    const { data, error } = await q.select('id').maybeSingle();
+    btn.disabled = false;
+
+    if (error) { showError(errEl, error); return; }
+    if (!data) {
+      await loadProfile();
+      showError(errEl, { message: 'Your profile changed somewhere else. It has been reloaded; try again.' });
+      return;
+    }
+    await loadProfile();
+    showSuccess(okEl, 'Saved.');
+  });
+}
+
+// ── Money ────────────────────────────────────────────────────
+async function loadMoney() {
+  try {
+    _accounts = await loadMyAccounts();
+  } catch (e) {
+    const msg = '<div class="econ-muted">Could not load your wallets: ' + escapeHtml(e.message) + '</div>';
+    document.getElementById('app-businesses').innerHTML = msg;
+    document.getElementById('app-activity').innerHTML = msg;
+    return;
+  }
+
+  const avail = _accounts.reduce((s, a) => s + Number(a.balance || 0), 0);
+  const held = _accounts.reduce((s, a) => s + Number(a.reserved_balance || 0), 0);
+  document.getElementById('app-available').textContent = fmtMarks(avail);
+  document.getElementById('app-reserved').textContent = fmtMarks(held);
+  document.getElementById('app-wallets-count').textContent = String(_accounts.length);
+
+  const ids = _accounts.map(a => a.id);
+  let rows = [];
+  if (ids.length) {
+    const since = new Date(Date.now() - HISTORY_DAYS * 86400000).toISOString();
+    const list = ids.join(',');
+    const { data, error } = await supabase
+      .from('economy_transactions')
+      .select('amount,type,memo,created_at,from_account_id,to_account_id')
+      .or('from_account_id.in.(' + list + '),to_account_id.in.(' + list + ')')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(HISTORY_LIMIT);
+    if (error) {
+      console.error('app history failed:', error.message);
+      document.getElementById('app-activity').innerHTML = '<div class="econ-muted">Could not load recent activity.</div>';
+      renderBusinesses(null);
+      return;
+    }
+    rows = data || [];
+  }
+  renderBusinesses(rows);
+  renderActivity(rows, ids);
+}
+
+function renderBusinesses(rows) {
+  const el = document.getElementById('app-businesses');
+  const biz = _accounts.filter(a => a.type === 'business');
+  if (!biz.length) {
+    el.innerHTML = '<div class="econ-muted">No business wallets yet. You can create one on the Economy page.</div>';
+    return;
+  }
+  const capped = rows && rows.length >= HISTORY_LIMIT;
+  el.innerHTML = biz.map(a => {
+    let flow = '';
+    if (rows) {
+      let inn = 0, out = 0;
+      for (const t of rows) {
+        if (t.to_account_id === a.id) inn += Number(t.amount || 0);
+        if (t.from_account_id === a.id) out += Number(t.amount || 0);
+      }
+      flow = ' · in ' + fmtMarks(inn) + ' · out ' + fmtMarks(out) +
+        ' (last ' + (capped ? HISTORY_LIMIT + ' transactions' : HISTORY_DAYS + ' days') + ')';
+    }
+    const held = Number(a.reserved_balance || 0);
+    return '<div class="econ-row"><div>' +
+      '<div class="econ-row-main">' + escapeHtml(a.name) + '</div>' +
+      '<div class="econ-row-detail">' + fmtMarks(a.balance) + ' available' +
+        (held > 0 ? ' · ' + fmtMarks(held) + ' reserved' : '') +
+        (a.is_frozen ? ' · frozen' : '') + escapeHtml(flow) +
+      '</div></div></div>';
+  }).join('');
+}
+
+function renderActivity(rows, ids) {
+  const el = document.getElementById('app-activity');
+  if (!rows.length) {
+    el.innerHTML = '<div class="econ-muted">No activity in the last ' + HISTORY_DAYS + ' days.</div>';
+    return;
+  }
+  const mine = new Set(ids);
+  el.innerHTML = '<div class="history-table-wrap"><table class="econ-table"><thead><tr>' +
+    '<th>When</th><th>Detail</th><th class="econ-num">Amount</th></tr></thead><tbody>' +
+    rows.slice(0, 15).map(t => {
+      const toMine = mine.has(t.to_account_id);
+      const fromMine = mine.has(t.from_account_id);
+      const internal = toMine && fromMine;
+      const sign = internal ? '↔' : (toMine ? '+' : '−');
+      const cls = internal ? '' : (toMine ? 'app-in' : 'app-out');
+      const label = String(t.type || '').replace(/_/g, ' ');
+      const detail = label + (t.memo ? ' — ' + t.memo : '');
+      return '<tr>' +
+        '<td>' + escapeHtml(fmtDate(t.created_at)) + '</td>' +
+        '<td>' + escapeHtml(detail) + '</td>' +
+        '<td class="econ-num ' + cls + '">' + sign + ' ' + fmtMarks(t.amount) + '</td>' +
+      '</tr>';
+    }).join('') +
+    '</tbody></table></div>';
+}
