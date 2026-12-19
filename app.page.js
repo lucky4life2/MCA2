@@ -189,7 +189,8 @@ async function loadCompanyInfo() {
 // Same server action the Stocks page uses (economy_add_company_member). The
 // server decides who may add officers and caps the permissions a caller can
 // hand out to the ones they hold themselves; this UI mirrors that but is
-// never the check. There is no remove action on the site, so none here.
+// never the check. Remove uses economy_remove_company_member; ranks are
+// owner > co-owner > manager > officer and you can only remove people below you.
 function addOfficerFormHtml(r) {
   const boxes = OFFICER_FLAGS.map(([k, label]) => {
     const has = !!r[k];
@@ -198,7 +199,7 @@ function addOfficerFormHtml(r) {
   return '<div class="app-sub-title">Add an officer</div>' +
     '<div class="app-add-officer">' +
     '<div class="form-group"><label class="form-label">Username</label><input type="text" class="form-input app-off-username" placeholder="username" autocapitalize="none" autocomplete="off"></div>' +
-    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
+    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="co_owner">Co-owner</option><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
     '<div class="form-group"><label class="form-label">Permissions</label>' + boxes +
     '<div class="form-hint">You can only give permissions you have yourself. They apply to this company only.</div></div>' +
     '<div class="form-error app-off-err"></div><div class="form-success app-off-ok"></div>' +
@@ -232,7 +233,10 @@ async function loadOfficers(d) {
       return '<div class="app-item"><div>' +
         '<div class="app-item-main">' + escapeHtml(name) + '</div>' +
         '<div class="app-item-sub">' + escapeHtml(String(m.role || '').replace(/_/g, ' ') + ' · ' + (perms.join(', ') || 'no permissions')) + '</div>' +
-        '</div></div>';
+        '</div>' +
+        (m.role !== 'founder' && m.user_id !== _user.id
+          ? '<button class="btn app-btn-out app-off-remove" type="button" data-user="' + escapeHtml(m.user_id) + '">Remove</button>' : '') +
+        '</div>';
     }).join('');
   } catch (e) {
     console.error('officers load failed:', e);
@@ -247,6 +251,22 @@ async function onCompanyClick(ev) {
   if (!btn) return;
   const d = btn.closest('details.app-biz');
   if (!d || !d.dataset.company) return;
+
+  // Remove: first tap asks, second tap removes.
+  if (btn.classList.contains('app-off-remove')) {
+    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Tap again to remove'; return; }
+    btn.disabled = true;
+    const rmErr = d.querySelector('.app-off-err');
+    const rmOk = d.querySelector('.app-off-ok');
+    if (rmErr) clearMessages(rmErr, rmOk);
+    const { error } = await supabase.rpc('economy_remove_company_member', { p_company_id: d.dataset.company, p_user_id: btn.dataset.user });
+    if (error) { btn.disabled = false; btn.dataset.sure = ''; btn.textContent = 'Remove'; if (rmErr) showError(rmErr, error); return; }
+    if (rmOk) showSuccess(rmOk, 'Removed.');
+    d.dataset.loaded = '1';
+    await loadOfficers(d);
+    return;
+  }
+
   const box = d.querySelector('.app-add-officer');
   if (!box) return;
   const errEl = box.querySelector('.app-off-err');

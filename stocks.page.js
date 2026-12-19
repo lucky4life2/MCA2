@@ -893,6 +893,9 @@ async function renderManageCompany(tickerRaw) {
   }
   if (can('can_manage_members')) {
     document.getElementById('btn-add-officer').addEventListener('click', function () { addOfficer(c); });
+    document.querySelectorAll('[data-remove-officer]').forEach(function (b) {
+      b.addEventListener('click', function () { removeOfficer(c, b.getAttribute('data-remove-officer')); });
+    });
   }
 }
 
@@ -1068,14 +1071,17 @@ function officerPanel(officers) {
               '<div class="econ-row-main">' + escapeHtml(nameOf(m.user_id, 'Unknown')) + '</div>' +
               '<div class="econ-row-detail">' + escapeHtml(m.role) + ' · ' +
                 escapeHtml(perms.join(', ') || 'no permissions') + '</div>' +
-            '</div></div>';
+            '</div>' +
+            (m.role !== 'founder' && (!_session || m.user_id !== _session.user.id)
+              ? '<button class="btn" type="button" data-remove-officer="' + escapeHtml(m.user_id) + '">Remove</button>' : '') +
+            '</div>';
           }).join('')
         : '<p class="econ-muted">No officers listed.</p>') +
       '<div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--border);">' +
         '<div class="form-group"><label class="form-label" for="off-username">Add officer by username</label>' +
           '<input type="text" id="off-username" class="form-input" placeholder="username"></div>' +
         '<div class="form-group"><label class="form-label" for="off-role">Role</label>' +
-          '<select id="off-role" class="form-input"><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
+          '<select id="off-role" class="form-input"><option value="co_owner">Co-owner</option><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
         '<div class="form-group"><label class="form-label">Permissions</label>' +
           '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-profile"> Manage profile</label>' +
           '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-funds"> Manage funds</label>' +
@@ -1089,6 +1095,25 @@ function officerPanel(officers) {
         '<button class="btn btn-primary" id="btn-add-officer">Add officer</button>' +
       '</div>' +
     '</div></div>';
+}
+
+// The server decides who may remove whom (owner > co-owner > manager > officer;
+// you can only remove people ranked below you). This button is never the check.
+async function removeOfficer(c, userId) {
+  const errEl = document.getElementById('off-err2');
+  const okEl = document.getElementById('off-ok2');
+  clearMessages(errEl, okEl);
+  const ok = await confirmAction({
+    title: 'Remove this officer?',
+    lines: [{ label: 'Person', value: nameOf(userId, 'Unknown') }],
+    note: 'They lose their role and permissions for this company. Their shares are not affected.',
+    confirmLabel: 'Remove'
+  });
+  if (!ok) return;
+  const { error } = await supabase.rpc('economy_remove_company_member', { p_company_id: c.id, p_user_id: userId });
+  if (error) { showError(errEl, error); return; }
+  showSuccess(okEl, 'Removed.');
+  setTimeout(function () { renderManageCompany(encodeURIComponent(c.ticker)); }, 900);
 }
 
 async function addOfficer(c) {
