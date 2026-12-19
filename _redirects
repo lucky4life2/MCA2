@@ -6,3 +6,6 @@
 # onto index.html, keeping https://minecraftclubofamerica.me/ canonical
 # as listed in sitemap.xml.
 / /index.html 200
+
+# Short URL for the My MCA home-screen page.
+/app /app.html 302

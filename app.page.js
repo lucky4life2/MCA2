@@ -25,12 +25,30 @@ if (!session) {
   document.getElementById('app-main').style.display = '';
   await Promise.all([loadProfile(), loadMoney(), showAdminButton()]);
   wireProfile();
+  wireTabs();
 }
 
 async function showAdminButton() {
   // Same server-side permission the rest of the site uses for the admin area.
   const ok = await hasPermission('can_view_admin');
   if (ok) document.getElementById('app-admin-btn').style.display = '';
+}
+
+// ── Tabs and refresh (all in-page; nothing navigates away) ─────
+function wireTabs() {
+  const tabs = Array.from(document.querySelectorAll('.app-tab'));
+  function show(name) {
+    tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    document.querySelectorAll('.app-panel').forEach(p => { p.hidden = (p.id !== 'panel-' + name); });
+    window.scrollTo(0, 0);
+  }
+  tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  document.getElementById('app-refresh').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    await Promise.all([loadProfile(), loadMoney()]);
+    b.disabled = false;
+  });
 }
 
 // ── Profile ──────────────────────────────────────────────────
@@ -86,7 +104,7 @@ async function loadMoney() {
   try {
     _accounts = await loadMyAccounts();
   } catch (e) {
-    const msg = '<div class="econ-muted">Could not load your wallets: ' + escapeHtml(e.message) + '</div>';
+    const msg = '<div class="app-muted">Could not load your wallets: ' + escapeHtml(e.message) + '</div>';
     document.getElementById('app-businesses').innerHTML = msg;
     document.getElementById('app-activity').innerHTML = msg;
     return;
@@ -112,7 +130,7 @@ async function loadMoney() {
       .limit(HISTORY_LIMIT);
     if (error) {
       console.error('app history failed:', error.message);
-      document.getElementById('app-activity').innerHTML = '<div class="econ-muted">Could not load recent activity.</div>';
+      document.getElementById('app-activity').innerHTML = '<div class="app-muted">Could not load recent activity.</div>';
       renderBusinesses(null);
       return;
     }
@@ -126,7 +144,7 @@ function renderBusinesses(rows) {
   const el = document.getElementById('app-businesses');
   const biz = _accounts.filter(a => a.type === 'business');
   if (!biz.length) {
-    el.innerHTML = '<div class="econ-muted">No business wallets yet. You can create one on the Economy page.</div>';
+    el.innerHTML = '<div class="app-muted">No business wallets yet.</div>';
     return;
   }
   const capped = rows && rows.length >= HISTORY_LIMIT;
@@ -138,41 +156,35 @@ function renderBusinesses(rows) {
         if (t.to_account_id === a.id) inn += Number(t.amount || 0);
         if (t.from_account_id === a.id) out += Number(t.amount || 0);
       }
-      flow = ' · in ' + fmtMarks(inn) + ' · out ' + fmtMarks(out) +
+      flow = 'In ' + fmtMarks(inn) + ' · Out ' + fmtMarks(out) +
         ' (last ' + (capped ? HISTORY_LIMIT + ' transactions' : HISTORY_DAYS + ' days') + ')';
     }
     const held = Number(a.reserved_balance || 0);
-    return '<div class="econ-row"><div>' +
-      '<div class="econ-row-main">' + escapeHtml(a.name) + '</div>' +
-      '<div class="econ-row-detail">' + fmtMarks(a.balance) + ' available' +
-        (held > 0 ? ' · ' + fmtMarks(held) + ' reserved' : '') +
-        (a.is_frozen ? ' · frozen' : '') + escapeHtml(flow) +
-      '</div></div></div>';
+    return '<div class="app-item"><div>' +
+      '<div class="app-item-main">' + escapeHtml(a.name) + '</div>' +
+      '<div class="app-item-sub">' + escapeHtml(flow + (held > 0 ? (flow ? ' · ' : '') + fmtMarks(held) + ' reserved' : '') +
+        (a.is_frozen ? ' · frozen' : '')) + '</div>' +
+      '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
   }).join('');
 }
 
 function renderActivity(rows, ids) {
   const el = document.getElementById('app-activity');
   if (!rows.length) {
-    el.innerHTML = '<div class="econ-muted">No activity in the last ' + HISTORY_DAYS + ' days.</div>';
+    el.innerHTML = '<div class="app-muted">No activity in the last ' + HISTORY_DAYS + ' days.</div>';
     return;
   }
   const mine = new Set(ids);
-  el.innerHTML = '<div class="history-table-wrap"><table class="econ-table"><thead><tr>' +
-    '<th>When</th><th>Detail</th><th class="econ-num">Amount</th></tr></thead><tbody>' +
-    rows.slice(0, 15).map(t => {
-      const toMine = mine.has(t.to_account_id);
-      const fromMine = mine.has(t.from_account_id);
-      const internal = toMine && fromMine;
-      const sign = internal ? '↔' : (toMine ? '+' : '−');
-      const cls = internal ? '' : (toMine ? 'app-in' : 'app-out');
-      const label = String(t.type || '').replace(/_/g, ' ');
-      const detail = label + (t.memo ? ' — ' + t.memo : '');
-      return '<tr>' +
-        '<td>' + escapeHtml(fmtDate(t.created_at)) + '</td>' +
-        '<td>' + escapeHtml(detail) + '</td>' +
-        '<td class="econ-num ' + cls + '">' + sign + ' ' + fmtMarks(t.amount) + '</td>' +
-      '</tr>';
-    }).join('') +
-    '</tbody></table></div>';
+  el.innerHTML = rows.slice(0, 30).map(t => {
+    const toMine = mine.has(t.to_account_id);
+    const fromMine = mine.has(t.from_account_id);
+    const internal = toMine && fromMine;
+    const sign = internal ? '↔' : (toMine ? '+' : '−');
+    const cls = internal ? '' : (toMine ? 'app-in' : 'app-out');
+    const label = String(t.type || '').replace(/_/g, ' ');
+    return '<div class="app-item"><div>' +
+      '<div class="app-item-main">' + escapeHtml(label + (t.memo ? ' — ' + t.memo : '')) + '</div>' +
+      '<div class="app-item-sub">' + escapeHtml(fmtDate(t.created_at)) + '</div>' +
+      '</div><div class="app-amt ' + cls + '">' + escapeHtml(sign + ' ' + fmtMarks(t.amount)) + '</div></div>';
+  }).join('');
 }

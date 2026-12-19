@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <script src="early-hide.js"></script>
   <script src="member-gate.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>My MCA — Minecraft Club of America</title>
   <meta name="description" content="Your Marks, your businesses and recent activity in one place.">
-  <link rel="canonical" href="https://minecraftclubofamerica.me/app.html">
+  <link rel="canonical" href="https://minecraftclubofamerica.me/app">
   <meta property="og:title" content="My MCA — Minecraft Club of America">
   <meta property="og:description" content="Your Marks, your businesses and recent activity in one place.">
   <meta property="og:image" content="https://minecraftclubofamerica.me/images/mca-social-card-1200x630.png">
@@ -17,7 +17,7 @@
 <meta name="twitter:image" content="https://minecraftclubofamerica.me/images/mca-social-card-1200x630.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:url" content="https://minecraftclubofamerica.me/app.html">
+  <meta property="og:url" content="https://minecraftclubofamerica.me/app">
   <meta property="og:type" content="website">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" type="image/x-icon" href="images/icon.ico">
@@ -28,33 +28,55 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MCA Home">
   <style>
-    /* Offset for the fixed 58px nav bar */
-    body { padding-top: 58px; }
-    .form-group { margin-bottom: 1rem; }
-    .form-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--mid); margin-bottom: 5px; }
-    .form-input { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 4px; font-family: 'Open Sans', sans-serif; font-size: 14px; background: var(--white); color: var(--black); box-sizing: border-box; }
-    .form-input:focus { outline: none; border-color: var(--blue); }
-    .form-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .form-error { font-size: 12px; color: #c0392b; margin-top: 6px; display: none; }
-    .form-success { font-size: 12px; color: #2d7d2f; margin-top: 6px; display: none; }
-    .btn { font-size: 12px; font-weight: 600; letter-spacing: .5px; padding: 9px 18px; border-radius: 4px; cursor: pointer; border: none; font-family: inherit; }
-    .btn-primary { background: var(--blue); color: #fff; }
-    @media (hover: hover) {
-      .btn-primary:hover { background: var(--blue-dark); }
-    }
-    .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
-    .btn-outline { background: transparent; color: var(--blue); border: 1px solid var(--border); text-decoration: none; display: inline-block; }
-    @media (hover: hover) {
-      .btn-outline:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
-    }
-    .btn-danger { background: transparent; color: #c0392b; border: 1px solid var(--border); }
-    @media (hover: hover) {
-      .btn-danger:hover { background: #c0392b; color: #fff; border-color: #c0392b; }
-    }
-    .app-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1rem; }
+    /* App shell: the site nav is hidden here so nothing on this page links
+       away except Sign In (signed out) and the Admin button (admins). */
+    body > nav, #nav-root { display: none !important; }
+    html, body { background: var(--bg); }
+    body { margin: 0; padding: 0; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+    .app-shell { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+    .app-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px; background: var(--blue); color: #fff; }
+    .app-top-title { font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; opacity: .85; }
+    .app-top-name { font-family: 'Times New Roman', serif; font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
+    .app-top-actions { display: flex; gap: 8px; align-items: center; }
+    .app-icon-btn { background: rgba(255,255,255,.16); color: #fff; border: none; border-radius: 999px; min-width: 40px; height: 40px; padding: 0 14px;
+      font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+    .app-icon-btn:active { background: rgba(255,255,255,.3); }
+    .app-body { flex: 1; padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); }
+    .app-panel[hidden] { display: none; }
+    .app-card { background: var(--white); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .app-card-title { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+    .app-balance { font-family: 'Times New Roman', serif; font-size: clamp(30px, 9vw, 42px); font-weight: 700; color: var(--blue); line-height: 1.1; }
+    .app-balance-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
+    .app-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center;
+      background: var(--white); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .app-tabs-inner { display: flex; width: 100%; max-width: 560px; }
+    .app-tab { flex: 1; background: none; border: none; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--muted);
+      padding: 10px 4px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 56px; }
+    .app-tab-ico { font-size: 20px; line-height: 1; }
+    .app-tab[aria-selected="true"] { color: var(--blue); }
+    .app-tab[aria-selected="true"] .app-tab-ico { transform: translateY(-1px); }
+    .app-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .app-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .app-item:first-child { padding-top: 0; }
+    .app-item-main { font-size: 14px; font-weight: 600; color: var(--black); overflow-wrap: anywhere; }
+    .app-item-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+    .app-amt { font-weight: 700; font-size: 14px; white-space: nowrap; }
     .app-in { color: #2d7d2f; }
     .app-out { color: var(--mid); }
-    .econ-subform { display: none; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+    .app-muted { color: var(--muted); font-size: 13px; }
+    .app-signed-out { padding: calc(env(safe-area-inset-top, 0px) + 48px) 24px 24px; text-align: center; }
+    .app-signed-out h1 { font-family: 'Times New Roman', serif; color: var(--blue); }
+    .form-group { margin-bottom: 1rem; }
+    .form-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--mid); margin-bottom: 5px; }
+    .form-input { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-family: 'Open Sans', sans-serif; font-size: 16px; background: var(--white); color: var(--black); box-sizing: border-box; }
+    .form-input:focus { outline: none; border-color: var(--blue); }
+    .form-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .form-error { font-size: 13px; color: #c0392b; margin-top: 6px; display: none; }
+    .form-success { font-size: 13px; color: #2d7d2f; margin-top: 6px; display: none; }
+    .btn { font-size: 14px; font-weight: 600; padding: 12px 20px; border-radius: 10px; cursor: pointer; border: none; font-family: inherit; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -62,76 +84,67 @@
 <div id="nav-root"></div>
 
 <!-- Signed out -->
-<div id="app-signed-out" class="econ-wrap econ-wrap-narrow" style="display:none;">
-  <div class="econ-hero">
-    <div class="econ-hero-eyebrow">My MCA</div>
-    <h2>Your home screen</h2>
-    <div class="econ-hero-sub">Sign in to see your Marks, businesses and recent activity.</div>
-  </div>
-  <p style="margin-top:1.25rem;"><a class="btn btn-primary" href="login.html?return=app.html" style="text-decoration:none;">Sign In</a></p>
+<div id="app-signed-out" class="app-signed-out" style="display:none;">
+  <h1>My MCA</h1>
+  <p class="app-muted">Sign in to see your Marks, businesses and recent activity.</p>
+  <p style="margin-top:1.25rem;"><a class="btn btn-primary" href="login.html?return=app.html" style="text-decoration:none;display:inline-block;">Sign In</a></p>
 </div>
 
-<!-- Main -->
-<div id="app-main" class="econ-wrap econ-wrap-narrow" style="display:none;">
-  <div class="econ-hero">
-    <div class="econ-hero-eyebrow">My MCA</div>
-    <h1 id="app-greeting">Welcome</h1>
-    <div class="econ-hero-sub">Your Marks, businesses and recent activity.</div>
-    <div class="app-links">
-      <a class="btn btn-outline" href="economy.html">Economy</a>
-      <a class="btn btn-outline" href="stocks.html">Stock Exchange</a>
-      <a class="btn btn-outline" href="account.html">Full Account</a>
-      <a class="btn btn-primary" id="app-admin-btn" href="admin.html" style="display:none;text-decoration:none;">Admin</a>
+<!-- App -->
+<div id="app-main" class="app-shell" style="display:none;">
+  <header class="app-top">
+    <div>
+      <div class="app-top-title">My MCA</div>
+      <div class="app-top-name" id="app-greeting">Welcome</div>
     </div>
-  </div>
+    <div class="app-top-actions">
+      <button class="app-icon-btn" id="app-refresh" type="button" aria-label="Refresh">&#8635;</button>
+      <a class="app-icon-btn" id="app-admin-btn" href="admin.html" style="display:none;">Admin</a>
+    </div>
+  </header>
 
-  <div class="econ-section">
-    <div class="econ-section-header"><div class="econ-section-title">My Marks</div></div>
-    <div class="econ-section-body">
-      <div class="econ-stat-row">
-        <div class="econ-stat">
-          <div class="econ-stat-label">Available</div>
-          <div class="econ-stat-value" id="app-available">—</div>
-        </div>
-        <div class="econ-stat">
-          <div class="econ-stat-label">Reserved</div>
-          <div class="econ-stat-value" id="app-reserved">—</div>
-        </div>
-        <div class="econ-stat">
-          <div class="econ-stat-label">Wallets</div>
-          <div class="econ-stat-value" id="app-wallets-count">—</div>
-        </div>
+  <main class="app-body">
+    <section class="app-panel" id="panel-home" role="tabpanel" aria-labelledby="tab-home">
+      <div class="app-card">
+        <div class="app-card-title">Available Marks</div>
+        <div class="app-balance" id="app-available">—</div>
+        <div class="app-balance-sub"><span id="app-reserved">—</span> reserved &middot; <span id="app-wallets-count">—</span> wallets</div>
       </div>
-    </div>
-  </div>
-
-  <div class="econ-section">
-    <div class="econ-section-header"><div class="econ-section-title">My Businesses</div></div>
-    <div class="econ-section-body">
-      <div id="app-businesses"><div class="econ-muted">Loading…</div></div>
-    </div>
-  </div>
-
-  <div class="econ-section">
-    <div class="econ-section-header"><div class="econ-section-title">Recent Sales &amp; Purchases</div></div>
-    <div class="econ-section-body">
-      <div id="app-activity"><div class="econ-muted">Loading…</div></div>
-    </div>
-  </div>
-
-  <div class="econ-section">
-    <div class="econ-section-header"><div class="econ-section-title">Quick Profile</div></div>
-    <div class="econ-section-body">
-      <div class="form-group">
-        <label class="form-label" for="app-display-name">Display Name</label>
-        <input type="text" id="app-display-name" class="form-input" maxlength="80" autocomplete="nickname">
-        <div class="form-hint">Username, email, linked accounts and privacy settings stay on the Full Account page.</div>
+      <div class="app-card">
+        <div class="app-card-title">My Businesses</div>
+        <div id="app-businesses"><div class="app-muted">Loading…</div></div>
       </div>
-      <div class="form-error" id="app-profile-error"></div>
-      <div class="form-success" id="app-profile-success"></div>
-      <button class="btn btn-primary" id="app-save-profile">Save</button>
+    </section>
+
+    <section class="app-panel" id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>
+      <div class="app-card">
+        <div class="app-card-title">Recent Sales &amp; Purchases</div>
+        <div id="app-activity"><div class="app-muted">Loading…</div></div>
+      </div>
+    </section>
+
+    <section class="app-panel" id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
+      <div class="app-card">
+        <div class="app-card-title">Quick Profile</div>
+        <div class="form-group">
+          <label class="form-label" for="app-display-name">Display Name</label>
+          <input type="text" id="app-display-name" class="form-input" maxlength="80" autocomplete="nickname">
+          <div class="form-hint">Only your display name can be changed here.</div>
+        </div>
+        <div class="form-error" id="app-profile-error"></div>
+        <div class="form-success" id="app-profile-success"></div>
+        <button class="btn btn-primary" id="app-save-profile" type="button">Save</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="app-tabs" aria-label="App sections">
+    <div class="app-tabs-inner" role="tablist">
+      <button class="app-tab" id="tab-home" role="tab" type="button" data-tab="home" aria-selected="true"><span class="app-tab-ico" aria-hidden="true">&#9961;</span>Home</button>
+      <button class="app-tab" id="tab-activity" role="tab" type="button" data-tab="activity" aria-selected="false"><span class="app-tab-ico" aria-hidden="true">&#8646;</span>Activity</button>
+      <button class="app-tab" id="tab-profile" role="tab" type="button" data-tab="profile" aria-selected="false"><span class="app-tab-ico" aria-hidden="true">&#9786;</span>Profile</button>
     </div>
-  </div>
+  </nav>
 </div>
 
 <script type="module" src="app.page.js"></script>
