@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="early-hide.js"></script>
+  <script src="member-gate.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My MCA — Minecraft Club of America</title>
+  <meta name="description" content="Your Marks, your businesses and recent activity in one place.">
+  <link rel="canonical" href="https://minecraftclubofamerica.me/app.html">
+  <meta property="og:title" content="My MCA — Minecraft Club of America">
+  <meta property="og:description" content="Your Marks, your businesses and recent activity in one place.">
+  <meta property="og:image" content="https://minecraftclubofamerica.me/images/mca-social-card-1200x630.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="My MCA — Minecraft Club of America">
+<meta name="twitter:description" content="Your Marks, your businesses and recent activity in one place.">
+<meta name="twitter:image" content="https://minecraftclubofamerica.me/images/mca-social-card-1200x630.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://minecraftclubofamerica.me/app.html">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/x-icon" href="images/icon.ico">
+  <link rel="manifest" href="/app.webmanifest">
+  <meta name="theme-color" content="#18489e">
+  <link rel="apple-touch-icon" href="/images/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MCA Home">
+  <style>
+    /* Offset for the fixed 58px nav bar */
+    body { padding-top: 58px; }
+    .form-group { margin-bottom: 1rem; }
+    .form-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--mid); margin-bottom: 5px; }
+    .form-input { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 4px; font-family: 'Open Sans', sans-serif; font-size: 14px; background: var(--white); color: var(--black); box-sizing: border-box; }
+    .form-input:focus { outline: none; border-color: var(--blue); }
+    .form-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .form-error { font-size: 12px; color: #c0392b; margin-top: 6px; display: none; }
+    .form-success { font-size: 12px; color: #2d7d2f; margin-top: 6px; display: none; }
+    .btn { font-size: 12px; font-weight: 600; letter-spacing: .5px; padding: 9px 18px; border-radius: 4px; cursor: pointer; border: none; font-family: inherit; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    @media (hover: hover) {
+      .btn-primary:hover { background: var(--blue-dark); }
+    }
+    .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+    .btn-outline { background: transparent; color: var(--blue); border: 1px solid var(--border); text-decoration: none; display: inline-block; }
+    @media (hover: hover) {
+      .btn-outline:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+    }
+    .btn-danger { background: transparent; color: #c0392b; border: 1px solid var(--border); }
+    @media (hover: hover) {
+      .btn-danger:hover { background: #c0392b; color: #fff; border-color: #c0392b; }
+    }
+    .app-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1rem; }
+    .app-in { color: #2d7d2f; }
+    .app-out { color: var(--mid); }
+    .econ-subform { display: none; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<script type="module" src="nav.js"></script>
+<div id="nav-root"></div>
+
+<!-- Signed out -->
+<div id="app-signed-out" class="econ-wrap econ-wrap-narrow" style="display:none;">
+  <div class="econ-hero">
+    <div class="econ-hero-eyebrow">My MCA</div>
+    <h2>Your home screen</h2>
+    <div class="econ-hero-sub">Sign in to see your Marks, businesses and recent activity.</div>
+  </div>
+  <p style="margin-top:1.25rem;"><a class="btn btn-primary" href="login.html?return=app.html" style="text-decoration:none;">Sign In</a></p>
+</div>
+
+<!-- Main -->
+<div id="app-main" class="econ-wrap econ-wrap-narrow" style="display:none;">
+  <div class="econ-hero">
+    <div class="econ-hero-eyebrow">My MCA</div>
+    <h1 id="app-greeting">Welcome</h1>
+    <div class="econ-hero-sub">Your Marks, businesses and recent activity.</div>
+    <div class="app-links">
+      <a class="btn btn-outline" href="economy.html">Economy</a>
+      <a class="btn btn-outline" href="stocks.html">Stock Exchange</a>
+      <a class="btn btn-outline" href="account.html">Full Account</a>
+      <a class="btn btn-primary" id="app-admin-btn" href="admin.html" style="display:none;text-decoration:none;">Admin</a>
+    </div>
+  </div>
+
+  <div class="econ-section">
+    <div class="econ-section-header"><div class="econ-section-title">My Marks</div></div>
+    <div class="econ-section-body">
+      <div class="econ-stat-row">
+        <div class="econ-stat">
+          <div class="econ-stat-label">Available</div>
+          <div class="econ-stat-value" id="app-available">—</div>
+        </div>
+        <div class="econ-stat">
+          <div class="econ-stat-label">Reserved</div>
+          <div class="econ-stat-value" id="app-reserved">—</div>
+        </div>
+        <div class="econ-stat">
+          <div class="econ-stat-label">Wallets</div>
+          <div class="econ-stat-value" id="app-wallets-count">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="econ-section">
+    <div class="econ-section-header"><div class="econ-section-title">My Businesses</div></div>
+    <div class="econ-section-body">
+      <div id="app-businesses"><div class="econ-muted">Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="econ-section">
+    <div class="econ-section-header"><div class="econ-section-title">Recent Sales &amp; Purchases</div></div>
+    <div class="econ-section-body">
+      <div id="app-activity"><div class="econ-muted">Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="econ-section">
+    <div class="econ-section-header"><div class="econ-section-title">Quick Profile</div></div>
+    <div class="econ-section-body">
+      <div class="form-group">
+        <label class="form-label" for="app-display-name">Display Name</label>
+        <input type="text" id="app-display-name" class="form-input" maxlength="80" autocomplete="nickname">
+        <div class="form-hint">Username, email, linked accounts and privacy settings stay on the Full Account page.</div>
+      </div>
+      <div class="form-error" id="app-profile-error"></div>
+      <div class="form-success" id="app-profile-success"></div>
+      <button class="btn btn-primary" id="app-save-profile">Save</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="app.page.js"></script>
+</body>
+</html>

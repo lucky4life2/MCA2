@@ -36,6 +36,9 @@
 /manifest.json
   Cache-Control: no-cache
 
+/app.webmanifest
+  Cache-Control: no-cache
+
 # Images, the vendor QR library, style.css and nav.js are not content-hashed
 # (same filename across deploys), so nothing here is marked immutable —
 # each rule instead caches for a bounded window and revalidates after that,
@@ -102,6 +105,9 @@
 /economy.page.js
   Cache-Control: public, max-age=300, must-revalidate
 
+/app.page.js
+  Cache-Control: public, max-age=300, must-revalidate
+
 /help.page.js
   Cache-Control: public, max-age=300, must-revalidate
 
@@ -165,6 +171,9 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' https://esm.sh; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://hjaywokvgdzhvsoygctc.supabase.co; connect-src 'self' https://hjaywokvgdzhvsoygctc.supabase.co wss://hjaywokvgdzhvsoygctc.supabase.co https://esm.sh https://api.mcstatus.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 
 /economy.html
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://esm.sh; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://hjaywokvgdzhvsoygctc.supabase.co; connect-src 'self' https://hjaywokvgdzhvsoygctc.supabase.co wss://hjaywokvgdzhvsoygctc.supabase.co https://esm.sh https://api.mcstatus.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+
+/app.html
   Content-Security-Policy: default-src 'self'; script-src 'self' https://esm.sh; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://hjaywokvgdzhvsoygctc.supabase.co; connect-src 'self' https://hjaywokvgdzhvsoygctc.supabase.co wss://hjaywokvgdzhvsoygctc.supabase.co https://esm.sh https://api.mcstatus.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 
 /stocks.html
