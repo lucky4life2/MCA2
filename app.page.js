@@ -623,14 +623,15 @@ function renderWallets() {
     if (held > 0) bits.push(fmtMarks(held) + ' reserved');
     if (a.is_frozen) bits.push('frozen');
     return '<div class="app-item"><div>' +
-      '<div class="app-item-main">' + escapeHtml(a.name || 'Wallet') + '</div>' +
+      '<div class="app-item-main">' + escapeHtml(String(a.name || 'Wallet').replace(/\s*\(company account\)\s*$/i, '') || 'Wallet') + '</div>' +
       (bits.length ? '<div class="app-item-sub">' + escapeHtml(bits.join(' · ')) + '</div>' : '') +
       '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
   };
   const groups = [
     ['Personal', _accounts.filter(a => a.type === 'personal')],
     ['Business', _accounts.filter(a => a.type === 'business')],
-    ['Other', _accounts.filter(a => a.type !== 'personal' && a.type !== 'business')]
+    ['Company', _accounts.filter(a => a.type === 'company')],
+    ['Other', _accounts.filter(a => a.type !== 'personal' && a.type !== 'business' && a.type !== 'company')]
   ].filter(g => g[1].length);
   el.innerHTML = groups.map(g =>
     '<div class="app-wallet-group"><div class="app-sub-title">' + g[0] + '</div>' + g[1].map(row).join('') + '</div>'
