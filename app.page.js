@@ -1,4 +1,4 @@
-import { supabase } from './supabase.js';
+import { supabase, signOut } from './supabase.js';
 import {
   fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
   showError, showSuccess, clearMessages
@@ -75,6 +75,7 @@ if (!session) {
   // Wire the buttons first so they work even if a data call is slow or fails.
   wireProfile();
   wireTabs();
+  wireSignOut();
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
@@ -181,6 +182,19 @@ function mountFooter() {
   const footer = document.querySelector('body > footer');
   if (footer) { slot.innerHTML = ''; slot.appendChild(footer); }
   else slot.innerHTML = '<div class="app-muted">Links are still loading. Try again in a moment.</div>';
+}
+
+// ── Sign out ─────────────────────────────────────────────────
+// Uses the site's own signOut() (ends any role preview first), then reloads
+// to the signed-out screen, where Sign In lets someone use another account.
+function wireSignOut() {
+  const btn = document.getElementById('app-sign-out');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try { await signOut(); }
+    catch (e) { console.error('sign out failed:', e); }
+    location.reload();
+  });
 }
 
 // ── Profile ──────────────────────────────────────────────────

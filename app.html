@@ -72,6 +72,10 @@
     .app-signed-out { padding: calc(env(safe-area-inset-top, 0px) + 48px) 24px 24px; text-align: center; }
     .app-install { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 40px) 24px 40px; }
     .app-install h1 { font-family: 'Times New Roman', serif; color: var(--blue); font-size: 1.7rem; margin-bottom: .5rem; }
+    .app-what { margin-top: 1.25rem; }
+    .app-what-list { margin: 0; padding-left: 1.1rem; font-size: 14px; line-height: 1.5; color: var(--black); }
+    .app-what-list li { margin-bottom: 4px; }
+    .app-steps-title { font-family: 'Times New Roman', serif; color: var(--blue); font-size: 1.25rem; margin: 1.5rem 0 .25rem; }
     .app-steps { margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: step; }
     .app-steps li { counter-increment: step; display: flex; gap: 14px; align-items: flex-start; background: var(--white); border: 1px solid var(--border);
       border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; font-size: 15px; line-height: 1.4; color: var(--black); }
@@ -88,6 +92,7 @@
     .form-success { font-size: 13px; color: #2d7d2f; margin-top: 6px; display: none; }
     .btn { font-size: 14px; font-weight: 600; padding: 12px 20px; border-radius: 10px; cursor: pointer; border: none; font-family: inherit; }
     .btn-primary { background: var(--blue); color: #fff; }
+    .app-btn-out { background: var(--white); color: var(--blue); border: 1px solid var(--blue); }
     .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
   </style>
 </head>
@@ -98,7 +103,19 @@
 <!-- Install guide: shown whenever the page is opened outside the installed app -->
 <div id="app-install" class="app-install" style="display:none;">
   <h1>Add My MCA to your Home Screen</h1>
-  <p class="app-muted">This page only works as an app. Add it once, then open it from your Home Screen.</p>
+  <p class="app-muted">My MCA is a quick-view of your Minecraft Club of America account that lives on your Home Screen like an app. There is nothing to download from an app store; it is the club website, opened full screen from its own icon.</p>
+  <div class="app-card app-what">
+    <div class="app-card-title">What you get</div>
+    <ul class="app-what-list">
+      <li>Your Marks balance and your business wallets at a glance</li>
+      <li>The companies you run and the shares you own</li>
+      <li>Your recent sales and purchases</li>
+      <li>A quick way to change your display name, and to sign out or switch accounts</li>
+    </ul>
+    <p class="app-muted" style="margin:10px 0 0;">You sign in with your normal MCA account. It only shows your own information.</p>
+  </div>
+  <h2 class="app-steps-title">How to add it</h2>
+  <p class="app-muted">This page only works from the Home Screen icon, so add it once, then open it from there.</p>
   <ol class="app-steps" id="app-install-steps"></ol>
 </div>
 
@@ -161,6 +178,11 @@
         <div class="form-error" id="app-profile-error"></div>
         <div class="form-success" id="app-profile-success"></div>
         <button class="btn btn-primary" id="app-save-profile" type="button">Save</button>
+      </div>
+      <div class="app-card">
+        <div class="app-card-title">Account</div>
+        <p class="app-muted" style="margin:0 0 12px;">Sign out to switch to a different account.</p>
+        <button class="btn app-btn-out" id="app-sign-out" type="button">Sign Out</button>
       </div>
     </section>
     <section class="app-panel" id="panel-more" role="tabpanel" aria-labelledby="tab-more" hidden>
