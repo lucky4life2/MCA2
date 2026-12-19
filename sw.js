@@ -9,7 +9,7 @@
 //   - Network-first with a cache fallback, so visitors always get the
 //     latest shell when online, and something usable when offline.
 // Bump this on any change to the cached set so old caches get cleared out.
-const CACHE_NAME = 'mca-shell-v2';
+const CACHE_NAME = 'mca-shell-v3';
 
 const PRECACHE_URLS = [
   '/',
@@ -69,4 +69,34 @@ self.addEventListener('fetch', (event) => {
         return Response.error();
       })
   );
+});
+
+// Web push (sent by the push-notify edge function). The text comes from the
+// server; the click only ever opens a page on this site.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
+  const title = String(data.title || 'MyMCA').slice(0, 120);
+  event.waitUntil(self.registration.showNotification(title, {
+    body: String(data.body || '').slice(0, 240),
+    icon: '/images/icons/icon-192.png',
+    badge: '/images/icons/icon-192.png',
+    data: { url: typeof data.url === 'string' ? data.url : '/app.html' }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  let target = '/app.html';
+  try {
+    const u = new URL(event.notification.data && event.notification.data.url, self.location.origin);
+    if (u.origin === self.location.origin) target = u.pathname + u.search;
+  } catch (e) { /* keep the default */ }
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if ('focus' in w && 'navigate' in w) { await w.focus(); return w.navigate(target); }
+    }
+    return self.clients.openWindow(target);
+  })());
 });

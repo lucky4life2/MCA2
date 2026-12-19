@@ -1,10 +1,10 @@
 import { supabase, signOut } from './supabase.js';
 import {
   fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, likeEscape, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
-  showError, showSuccess, clearMessages
+  showError, showSuccess, clearMessages, newToken
 } from './economy.js';
 
-// "My MCA" home page. Read-only summary of what the site already shows on
+// "MyMCA" home page. Read-only summary of what the site already shows on
 // economy.html and account.html, plus a display-name editor and an Admin
 // shortcut. Nothing here decides what anyone may do: the economy_* RPCs,
 // RLS and user_has_permission() do. A hidden button is a convenience only.
@@ -23,28 +23,34 @@ function showInstallGuide() {
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua);
   const shareIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
-  let steps;
-  if (iOS) {
-    steps = [
+
+  // Apple and Android cover every phone; the one you are on is listed first.
+  const sections = {
+    iphone: { title: 'iPhone and iPad (Apple)', steps: [
       'Open this page in <strong>Safari</strong>.',
-      'Tap <strong>Share</strong> ' + shareIcon + ', then <strong>Add to Home Screen</strong>.',
-      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
-    ];
-  } else if (android) {
-    steps = [
-      'Open this page in <strong>Chrome</strong>.',
-      'Tap the <strong>menu</strong> (three dots), then <strong>Add to Home screen</strong>.',
-      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
-    ];
-  } else {
-    steps = [
-      'Open this page on your phone.',
-      'iPhone: Safari\u2019s <strong>Share</strong> ' + shareIcon + ' then <strong>Add to Home Screen</strong>. Android: Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
-      'Open <strong>My MCA</strong> from your Home Screen.'
-    ];
-  }
-  // Steps are fixed text written above; nothing from the page URL or user data is inserted.
-  document.getElementById('app-install-steps').innerHTML = steps.map(s => '<li><span>' + s + '</span></li>').join('');
+      'Tap the <strong>Share</strong> button ' + shareIcon + ' at the bottom (or top) of the screen.',
+      'Scroll down and tap <strong>Add to Home Screen</strong>.',
+      'Tap <strong>Add</strong>. Then open <strong>MyMCA</strong> from your Home Screen.'
+    ] },
+    android: { title: 'Android (Chrome and other browsers)', steps: [
+      'Open this page in <strong>Chrome</strong> or your phone\u2019s browser.',
+      'Tap the <strong>menu</strong> (three dots, or three lines) in the corner of the screen.',
+      'Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>. On Samsung Internet, tap <strong>Add page to</strong>, then <strong>Home screen</strong>.',
+      'Tap <strong>Add</strong> or <strong>Install</strong>. Then open <strong>MyMCA</strong> from your Home screen.'
+    ] }
+  };
+  const order = android ? ['android', 'iphone'] : ['iphone', 'android'];
+  const intro = (iOS || android)
+    ? 'Follow the steps for your phone.'
+    : 'MyMCA is made for phones. Open minecraftclubofamerica.me/app on your phone, then follow the steps for it.';
+
+  document.getElementById('app-steps-intro').textContent = intro;
+  document.getElementById('app-install-after').textContent = 'Always open MyMCA from your phone\u2019s Home Screen.';
+  // Everything below is fixed text written above; nothing from the page URL or user data is inserted.
+  document.getElementById('app-install-sections').innerHTML = order.map(k =>
+    '<h3 class="app-steps-sub">' + sections[k].title + '</h3>' +
+    '<ol class="app-steps">' + sections[k].steps.map(s => '<li><span>' + s + '</span></li>').join('') + '</ol>'
+  ).join('');
   document.getElementById('app-install').style.display = '';
 }
 
@@ -80,6 +86,9 @@ if (!session) {
   wireProfile();
   wireTabs();
   wireSignOut();
+  wireTheme();
+  wireNotifications().catch(e => console.error('notifications setup failed:', e));
+  wireTransfer();
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
@@ -87,6 +96,10 @@ if (!session) {
     loadAbout().catch(e => {
       console.error('about load failed:', e);
       document.getElementById('app-about').innerHTML = '<div class="app-muted">Could not load your details.</div>';
+    }),
+    loadNews().catch(e => {
+      console.error('news load failed:', e);
+      document.getElementById('app-news').innerHTML = '<div class="app-muted">Could not load the news.</div>';
     }),
     loadCompanyInfo().catch(e => {
       console.error('company load failed:', e);
@@ -291,6 +304,111 @@ async function onCompanyClick(ev) {
   }
 }
 
+// ── Transfer ─────────────────────────────────────────────────
+// Same server action and steps as the Send Marks form on economy.html:
+// economy_transfer from one of your wallets to another of your wallets or to
+// a player's personal wallet, with a review step first. The server decides
+// whether a transfer is allowed; this form never moves anything by itself.
+let _xferToken = null;
+
+function wireTransfer() {
+  const from = document.getElementById('xfer-from');
+  const to = document.getElementById('xfer-to');
+  const who = document.getElementById('xfer-who');
+  const review = document.getElementById('xfer-review');
+  const confirmBox = document.getElementById('xfer-confirm');
+  const errEl = document.getElementById('xfer-error');
+  const okEl = document.getElementById('xfer-success');
+
+  from.addEventListener('focus', fillTransferOptions);
+  from.addEventListener('change', () => { fillTransferOptions(); closeConfirm(); });
+  to.addEventListener('change', () => { who.parentElement.style.display = to.value === '__player' ? '' : 'none'; closeConfirm(); });
+  ['xfer-amount', 'xfer-memo', 'xfer-who'].forEach(id => document.getElementById(id).addEventListener('input', closeConfirm));
+
+  function closeConfirm() { confirmBox.style.display = 'none'; confirmBox.innerHTML = ''; review.style.display = ''; _xferToken = null; }
+
+  review.addEventListener('click', async () => {
+    clearMessages(errEl, okEl);
+    const fromId = from.value;
+    const amount = Number(document.getElementById('xfer-amount').value);
+    const memo = document.getElementById('xfer-memo').value.trim() || null;
+    if (!fromId) { showError(errEl, { message: 'Pick a wallet to send from.' }); return; }
+    if (!to.value) { showError(errEl, { message: 'Pick where to send it.' }); return; }
+    if (!(amount > 0)) { showError(errEl, { message: 'Enter an amount greater than zero.' }); return; }
+
+    let toAccountId = null, toLabel = '';
+    review.disabled = true;
+    try {
+      if (to.value === '__player') {
+        const username = who.value.trim();
+        if (!username) { showError(errEl, { message: 'Enter the player\u2019s username.' }); return; }
+        const { data: profile } = await supabase.from('public_profiles').select('id,username,display_name')
+          .ilike('username', likeEscape(username)).limit(1).maybeSingle();
+        // This moves Marks irreversibly: only act on an exact username match.
+        if (!profile || String(profile.username || '').toLowerCase() !== username.toLowerCase()) {
+          showError(errEl, { message: 'No player called "' + username + '".' }); return;
+        }
+        const { data: acctId } = await supabase.rpc('economy_get_personal_account_id', { p_target_user_id: profile.id });
+        if (!acctId) { showError(errEl, { message: 'That player does not have a wallet yet.' }); return; }
+        toAccountId = acctId;
+        toLabel = profile.display_name ? profile.username + ' (' + profile.display_name + ')' : profile.username;
+      } else {
+        const own = _accounts.find(a => a.id === to.value);
+        if (!own || own.id === fromId) { showError(errEl, { message: 'Pick a different wallet to send to.' }); return; }
+        toAccountId = own.id; toLabel = own.name;
+      }
+    } finally { review.disabled = false; }
+
+    const src = _accounts.find(a => a.id === fromId);
+    // One token per intent: a retry of this same review reuses it so the server can de-duplicate.
+    _xferToken = newToken();
+    confirmBox.innerHTML =
+      '<div class="app-card-title" style="margin-top:6px;">Review</div>' +
+      kv('From', src ? src.name : 'wallet') + kv('To', toLabel) + kv('Amount', fmtMarks(amount)) + kv('Memo', memo || '\u2014') +
+      '<p class="app-muted" style="margin:10px 0;">Transfers are final. They move Marks between wallets and never create new ones.</p>' +
+      '<button class="btn btn-primary" id="xfer-send" type="button">Send</button> ' +
+      '<button class="btn app-btn-out" id="xfer-cancel" type="button">Cancel</button>';
+    confirmBox.style.display = '';
+    review.style.display = 'none';
+
+    document.getElementById('xfer-cancel').addEventListener('click', closeConfirm);
+    document.getElementById('xfer-send').addEventListener('click', async ev => {
+      const sendBtn = ev.currentTarget;
+      sendBtn.disabled = true;
+      const { error } = await supabase.rpc('economy_transfer', {
+        p_from: fromId, p_to: toAccountId, p_amount: amount, p_memo: memo, p_client_token: _xferToken
+      });
+      if (error) { sendBtn.disabled = false; showError(errEl, error); return; }
+      closeConfirm();
+      showSuccess(okEl, 'Sent ' + fmtMarks(amount) + ' to ' + toLabel + '.');
+      document.getElementById('xfer-amount').value = '';
+      document.getElementById('xfer-memo').value = '';
+      who.value = '';
+      await loadMoney().catch(e => console.error('refresh after transfer failed:', e));
+      fillTransferOptions();
+    });
+  });
+
+  fillTransferOptions();
+}
+
+// Fill both pickers from the wallets loaded so far, keeping the current choices.
+function fillTransferOptions() {
+  const from = document.getElementById('xfer-from');
+  const to = document.getElementById('xfer-to');
+  if (!from || !to) return;
+  const keepFrom = from.value, keepTo = to.value;
+  const label = a => (a.name || 'Wallet') + ' \u2014 ' + fmtMarks(a.balance);
+  const opt = (v, t) => '<option value="' + escapeHtml(v) + '">' + escapeHtml(t) + '</option>';
+  from.innerHTML = _accounts.length ? _accounts.map(a => opt(a.id, label(a))).join('') : opt('', 'No wallets');
+  if (keepFrom && _accounts.some(a => a.id === keepFrom)) from.value = keepFrom;
+  const others = _accounts.filter(a => a.id !== from.value);
+  to.innerHTML = opt('', 'Choose\u2026') +
+    (others.length ? '<optgroup label="My wallets">' + others.map(a => opt(a.id, a.name || 'Wallet')).join('') + '</optgroup>' : '') +
+    '<optgroup label="Someone else"><option value="__player">Another player\u2026</option></optgroup>';
+  if (keepTo && (keepTo === '__player' || others.some(a => a.id === keepTo))) to.value = keepTo;
+}
+
 // ── Tabs and refresh (all in-page; nothing navigates away) ─────
 function wireTabs() {
   const tabs = Array.from(document.querySelectorAll('.app-tab'));
@@ -319,6 +437,147 @@ function mountFooter() {
 // ── Sign out ─────────────────────────────────────────────────
 // Uses the site's own signOut() (ends any role preview first), then reloads
 // to the signed-out screen, where Sign In lets someone use another account.
+// ── Appearance ───────────────────────────────────────────────
+// Same storage key and rules as the site toggle in nav.js: a saved choice
+// wins, otherwise the phone's setting decides. "Phone" clears the choice.
+// ── Notifications ────────────────────────────────────────────
+// Web push. The server (push-notify) sends; this device signs up, and the
+// switches below are saved on this device's row. A phone only offers push
+// to an installed app, which is the only way this page runs.
+function b64ToBytes(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+
+async function wireNotifications() {
+  const card = document.getElementById('app-push-card');
+  const status = document.getElementById('app-push-status');
+  const toggle = document.getElementById('app-push-toggle');
+  const opts = document.getElementById('app-push-options');
+  const errEl = document.getElementById('app-push-error');
+  const help = document.getElementById('app-push-help');
+  const recheck = document.getElementById('app-push-recheck');
+  const fail = msg => showError(errEl, { message: msg });
+  const clearErr = () => { errEl.textContent = ''; errEl.style.display = 'none'; };
+  const { data: me } = await supabase.from('profiles').select('age_band').eq('id', _user.id).maybeSingle();
+  if (me && me.age_band === 'under_13') return;
+  card.hidden = false;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    status.textContent = 'This phone or browser can\u2019t receive notifications here. On iPhone, open the app from your Home Screen.';
+    toggle.hidden = true;
+    return;
+  }
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  let prefs = { news: true };
+
+  async function paint() {
+    const on = !!sub && Notification.permission === 'granted';
+    toggle.textContent = on ? 'Turn off notifications' : 'Turn on notifications';
+    // The site's busy-label animation can leave a stale fixed width on the
+    // button, which clips the new text. Let it size itself.
+    toggle.style.width = '';
+    opts.hidden = !on;
+    const denied = Notification.permission === 'denied';
+    help.hidden = !denied;
+    toggle.hidden = denied;
+    if (denied) {
+      status.textContent = 'Notifications are turned off for this app on your phone. A website can\u2019t change that for you, but it only takes a moment in Settings.';
+    } else {
+      status.textContent = '';
+    }
+    status.hidden = !status.textContent;
+    if (on) {
+      const { data } = await supabase.from('push_subscriptions').select('prefs').eq('endpoint', sub.endpoint).maybeSingle();
+      prefs = (data && data.prefs) || prefs;
+      opts.querySelectorAll('[data-push-pref]').forEach(box => { box.checked = prefs[box.dataset.pushPref] !== false; });
+    }
+  }
+
+  toggle.addEventListener('click', async () => {
+    clearErr();
+    toggle.disabled = true;
+    try {
+      if (sub) {
+        const endpoint = sub.endpoint;
+        await sub.unsubscribe();
+        sub = null;
+        await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
+      } else {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { await paint(); return; }
+        const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'key' } });
+        if (error || !data || !data.key) {
+          console.error('push key failed:', error);
+          throw new Error('Notifications aren\u2019t switched on at the server yet. Please tell an admin.');
+        }
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(data.key) });
+        const j = sub.toJSON();
+        const { error: saveErr } = await supabase.rpc('push_save_subscription', {
+          p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_prefs: prefs
+        });
+        if (saveErr) { await sub.unsubscribe(); sub = null; throw saveErr; }
+      }
+      await paint();
+    } catch (e) {
+      console.error('notifications toggle failed:', e);
+      fail(e.message || 'Something went wrong. Try again.');
+    } finally {
+      toggle.disabled = false;
+      // Runs after the site's busy-label animation has finished.
+      setTimeout(() => { toggle.style.width = ''; }, 400);
+    }
+  });
+
+  opts.addEventListener('change', async (ev) => {
+    const box = ev.target.closest('[data-push-pref]');
+    if (!box || !sub) return;
+    const next = Object.assign({}, prefs, { [box.dataset.pushPref]: box.checked });
+    const { error } = await supabase.from('push_subscriptions').update({ prefs: next }).eq('endpoint', sub.endpoint);
+    if (error) { box.checked = !box.checked; fail('Could not save that. Try again.'); return; }
+    prefs = next;
+  });
+
+  recheck.addEventListener('click', async () => {
+    clearErr();
+    if (Notification.permission === 'denied') {
+      fail('Still turned off. Change it in Settings first, then tap this again.');
+      return;
+    }
+    await paint();
+  });
+
+  // Back from Settings: look again without needing a tap.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) paint().catch(() => {}); });
+
+  await paint();
+}
+
+function wireTheme() {
+  const root = document.documentElement;
+  const btns = Array.from(document.querySelectorAll('[data-theme-choice]'));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  function stored() { try { return localStorage.getItem('mca_theme'); } catch (e) { return null; } }
+  function paint() {
+    const s = stored();
+    const cur = (s === 'dark' || s === 'light') ? s : 'system';
+    btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === cur)));
+    if (meta) meta.setAttribute('content', root.getAttribute('data-theme') === 'dark' ? '#1a2035' : '#18489e');
+  }
+  function apply(choice) {
+    const dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.classList.add('mca-no-transition');
+    void root.offsetWidth;
+    if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
+    try { if (choice === 'system') localStorage.removeItem('mca_theme'); else localStorage.setItem('mca_theme', choice); } catch (e) {}
+    requestAnimationFrame(() => root.classList.remove('mca-no-transition'));
+    paint();
+  }
+  btns.forEach(b => b.addEventListener('click', () => apply(b.dataset.themeChoice)));
+  paint();
+}
+
 function wireSignOut() {
   const btn = document.getElementById('app-sign-out');
   btn.addEventListener('click', async () => {
@@ -344,6 +603,29 @@ function membershipLabel(p) {
   return word + ' until ' + end.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+// Comes from the signed-in account itself, so nothing extra is fetched.
+function memberSince(u) {
+  const d = u && u.created_at ? new Date(u.created_at) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '\u2014';
+}
+// The five newest published articles. Tapping one opens its summary; the link
+// goes to the full article page. Same public rows the news page shows.
+async function loadNews() {
+  const el = document.getElementById('app-news');
+  const { data, error } = await supabase.from('news_articles')
+    .select('id,title,slug,summary,category,published_at')
+    .eq('status', 'published').order('published_at', { ascending: false }).limit(5);
+  if (error) throw error;
+  if (!data || !data.length) { el.innerHTML = '<div class="app-muted">No news yet.</div>'; return; }
+  el.innerHTML = data.map(a => {
+    const link = a.slug ? 'article.html?slug=' + encodeURIComponent(a.slug) : 'news.html';
+    return '<details class="app-biz"><summary><div><div class="app-item-main">' + escapeHtml(a.title || 'Untitled') + '</div>' +
+      '<div class="app-item-sub">' + escapeHtml([a.category, a.published_at ? new Date(a.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''].filter(Boolean).join(' · ')) + '</div></div></summary>' +
+      '<div class="app-news-body">' + (a.summary ? escapeHtml(a.summary) + '<br>' : '') +
+      '<a href="' + link + '">Read the full article</a></div></details>';
+  }).join('') + '<a class="app-news-all" href="news.html">See all news</a>';
+}
+
 async function loadAbout() {
   const el = document.getElementById('app-about');
   const [{ data: p, error }, clubRes] = await Promise.all([
@@ -359,6 +641,7 @@ async function loadAbout() {
     : 'Not linked';
   el.innerHTML =
     kv('Username', prof.username || '—') +
+    kv('Member since', memberSince(_user)) +
     kv('Minecraft', mc) +
     kv('Membership', membershipLabel(prof)) +
     kv('Club', clubRes);
@@ -430,6 +713,7 @@ async function loadMoney() {
     _accounts = await loadMyAccounts();
   } catch (e) {
     const msg = '<div class="app-muted">Could not load your wallets: ' + escapeHtml(e.message) + '</div>';
+    document.getElementById('app-wallets').innerHTML = msg;
     document.getElementById('app-businesses').innerHTML = msg;
     document.getElementById('app-activity').innerHTML = msg;
     return;
@@ -440,6 +724,9 @@ async function loadMoney() {
   document.getElementById('app-available').textContent = fmtMarks(avail);
   document.getElementById('app-reserved').textContent = fmtMarks(held);
   document.getElementById('app-wallets-count').textContent = String(_accounts.length);
+
+  renderWallets();
+  fillTransferOptions();
 
   const ids = _accounts.map(a => a.id);
   let rows = [];
@@ -463,6 +750,35 @@ async function loadMoney() {
   }
   renderBusinesses(rows);
   renderActivity(rows, ids);
+}
+
+// Every wallet the member can use (personal, business, and so on), straight
+// from economy_my_accounts. Read-only; transfers stay on the economy page.
+function renderWallets() {
+  const el = document.getElementById('app-wallets');
+  if (!_accounts.length) {
+    el.innerHTML = '<div class="app-muted">No wallets yet.</div>';
+    return;
+  }
+  const row = a => {
+    const held = Number(a.reserved_balance || 0);
+    const bits = [];
+    if (held > 0) bits.push(fmtMarks(held) + ' reserved');
+    if (a.is_frozen) bits.push('frozen');
+    return '<div class="app-item"><div>' +
+      '<div class="app-item-main">' + escapeHtml(String(a.name || 'Wallet').replace(/\s*\(company account\)\s*$/i, '') || 'Wallet') + '</div>' +
+      (bits.length ? '<div class="app-item-sub">' + escapeHtml(bits.join(' · ')) + '</div>' : '') +
+      '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
+  };
+  const groups = [
+    ['Personal', _accounts.filter(a => a.type === 'personal')],
+    ['Business', _accounts.filter(a => a.type === 'business')],
+    ['Company', _accounts.filter(a => a.type === 'company')],
+    ['Other', _accounts.filter(a => a.type !== 'personal' && a.type !== 'business' && a.type !== 'company')]
+  ].filter(g => g[1].length);
+  el.innerHTML = groups.map(g =>
+    '<div class="app-wallet-group"><div class="app-sub-title">' + g[0] + '</div>' + g[1].map(row).join('') + '</div>'
+  ).join('');
 }
 
 function renderBusinesses(rows) {
