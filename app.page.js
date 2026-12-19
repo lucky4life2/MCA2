@@ -442,6 +442,7 @@ async function loadMoney() {
     _accounts = await loadMyAccounts();
   } catch (e) {
     const msg = '<div class="app-muted">Could not load your wallets: ' + escapeHtml(e.message) + '</div>';
+    document.getElementById('app-wallets').innerHTML = msg;
     document.getElementById('app-businesses').innerHTML = msg;
     document.getElementById('app-activity').innerHTML = msg;
     return;
@@ -452,6 +453,8 @@ async function loadMoney() {
   document.getElementById('app-available').textContent = fmtMarks(avail);
   document.getElementById('app-reserved').textContent = fmtMarks(held);
   document.getElementById('app-wallets-count').textContent = String(_accounts.length);
+
+  renderWallets();
 
   const ids = _accounts.map(a => a.id);
   let rows = [];
@@ -475,6 +478,27 @@ async function loadMoney() {
   }
   renderBusinesses(rows);
   renderActivity(rows, ids);
+}
+
+// Every wallet the member can use (personal, business, and so on), straight
+// from economy_my_accounts. Read-only; transfers stay on the economy page.
+function renderWallets() {
+  const el = document.getElementById('app-wallets');
+  if (!_accounts.length) {
+    el.innerHTML = '<div class="app-muted">No wallets yet.</div>';
+    return;
+  }
+  el.innerHTML = _accounts.map(a => {
+    const type = String(a.type || 'wallet').replace(/_/g, ' ');
+    const held = Number(a.reserved_balance || 0);
+    const bits = [type.charAt(0).toUpperCase() + type.slice(1)];
+    if (held > 0) bits.push(fmtMarks(held) + ' reserved');
+    if (a.is_frozen) bits.push('frozen');
+    return '<div class="app-item"><div>' +
+      '<div class="app-item-main">' + escapeHtml(a.name || 'Wallet') + '</div>' +
+      '<div class="app-item-sub">' + escapeHtml(bits.join(' · ')) + '</div>' +
+      '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
+  }).join('');
 }
 
 function renderBusinesses(rows) {
