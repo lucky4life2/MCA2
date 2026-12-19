@@ -48,12 +48,12 @@
     .app-card-title { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
     .app-balance { font-family: 'Times New Roman', serif; font-size: clamp(30px, 9vw, 42px); font-weight: 700; color: var(--blue); line-height: 1.1; }
     .app-balance-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
-    .app-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center;
+    .app-tabs { position: fixed; top: auto; left: 0; right: 0; bottom: 0; height: auto; padding: 0; z-index: 6; display: flex; justify-content: center;
       background: var(--white); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom, 0px); }
     .app-tabs-inner { display: flex; width: 100%; max-width: 560px; }
     .app-tab { flex: 1; background: none; border: none; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--muted);
       padding: 10px 4px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 56px; }
-    .app-tab-ico { font-size: 20px; line-height: 1; }
+    .app-tab-ico { display: block; }
     .app-tab[aria-selected="true"] { color: var(--blue); }
     .app-tab[aria-selected="true"] .app-tab-ico { transform: translateY(-1px); }
     .app-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -138,13 +138,13 @@
     </section>
   </main>
 
-  <nav class="app-tabs" aria-label="App sections">
+  <div class="app-tabs" role="navigation" aria-label="App sections">
     <div class="app-tabs-inner" role="tablist">
-      <button class="app-tab" id="tab-home" role="tab" type="button" data-tab="home" aria-selected="true"><span class="app-tab-ico" aria-hidden="true">&#9961;</span>Home</button>
-      <button class="app-tab" id="tab-activity" role="tab" type="button" data-tab="activity" aria-selected="false"><span class="app-tab-ico" aria-hidden="true">&#8646;</span>Activity</button>
-      <button class="app-tab" id="tab-profile" role="tab" type="button" data-tab="profile" aria-selected="false"><span class="app-tab-ico" aria-hidden="true">&#9786;</span>Profile</button>
+      <button class="app-tab" id="tab-home" role="tab" type="button" data-tab="home" aria-selected="true"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home</button>
+      <button class="app-tab" id="tab-activity" role="tab" type="button" data-tab="activity" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14"/><path d="M14 4l4 4-4 4"/><path d="M20 16H6"/><path d="M10 12l-4 4 4 4"/></svg>Activity</button>
+      <button class="app-tab" id="tab-profile" role="tab" type="button" data-tab="profile" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</button>
     </div>
-  </nav>
+  </div>
 </div>
 
 <script type="module" src="app.page.js"></script>

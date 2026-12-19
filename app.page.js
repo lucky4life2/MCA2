@@ -23,9 +23,14 @@ if (!session) {
 } else {
   _user = session.user;
   document.getElementById('app-main').style.display = '';
-  await Promise.all([loadProfile(), loadMoney(), showAdminButton()]);
+  // Wire the buttons first so they work even if a data call is slow or fails.
   wireProfile();
   wireTabs();
+  await Promise.all([
+    loadProfile().catch(e => console.error('profile load failed:', e)),
+    loadMoney().catch(e => console.error('money load failed:', e)),
+    showAdminButton().catch(e => console.error('admin check failed:', e))
+  ]);
 }
 
 async function showAdminButton() {
