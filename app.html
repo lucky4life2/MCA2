@@ -75,7 +75,7 @@
     .app-what { margin-top: 1.25rem; }
     .app-what-list { margin: 0; padding-left: 1.1rem; font-size: 14px; line-height: 1.5; color: var(--black); }
     .app-what-list li { margin-bottom: 4px; }
-    .app-steps-title { font-family: 'Times New Roman', serif; color: var(--blue); font-size: 1.25rem; margin: 1.5rem 0 .25rem; }
+    .app-steps-title { font-family: 'Times New Roman', serif; color: var(--blue); font-size: 1.25rem; margin: 1.5rem 0 .5rem; }
     .app-steps { margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: step; }
     .app-steps li { counter-increment: step; display: flex; gap: 14px; align-items: flex-start; background: var(--white); border: 1px solid var(--border);
       border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; font-size: 15px; line-height: 1.4; color: var(--black); }
@@ -92,6 +92,22 @@
     .form-success { font-size: 13px; color: #2d7d2f; margin-top: 6px; display: none; }
     .btn { font-size: 14px; font-weight: 600; padding: 12px 20px; border-radius: 10px; cursor: pointer; border: none; font-family: inherit; }
     .btn-primary { background: var(--blue); color: #fff; }
+    .app-biz { border-bottom: 1px solid var(--border); }
+    .app-biz:last-child { border-bottom: none; }
+    .app-biz > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; }
+    .app-biz > summary::-webkit-details-marker { display: none; }
+    .app-biz > summary::after { content: '\25BE'; color: var(--muted); font-size: 14px; margin-left: 2px; }
+    .app-biz[open] > summary::after { content: '\25B4'; }
+    .app-biz-head { display: flex; align-items: center; gap: 10px; }
+    .app-biz-body { padding: 0 0 14px; }
+    .app-kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 13px; border-bottom: 1px solid var(--border); }
+    .app-kv:last-child { border-bottom: none; }
+    .app-kv span:first-child { color: var(--muted); }
+    .app-kv span:last-child { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+    .app-sub-title { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+    .app-check { display: block; font-size: 13px; padding: 3px 0; }
+    .app-check-off { color: var(--muted); }
+    .app-add-officer .form-error, .app-add-officer .form-success { margin-bottom: 8px; }
     .app-btn-out { background: var(--white); color: var(--blue); border: 1px solid var(--blue); }
     .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
   </style>
@@ -102,20 +118,17 @@
 
 <!-- Install guide: shown whenever the page is opened outside the installed app -->
 <div id="app-install" class="app-install" style="display:none;">
-  <h1>Add My MCA to your Home Screen</h1>
-  <p class="app-muted">My MCA is a quick-view of your Minecraft Club of America account that lives on your Home Screen like an app. There is nothing to download from an app store; it is the club website, opened full screen from its own icon.</p>
+  <h1>My MCA</h1>
+  <p class="app-muted">Your club account, one tap from your Home Screen.</p>
   <div class="app-card app-what">
-    <div class="app-card-title">What you get</div>
     <ul class="app-what-list">
-      <li>Your Marks balance and your business wallets at a glance</li>
+      <li>Your Marks balance and business wallets</li>
       <li>The companies you run and the shares you own</li>
       <li>Your recent sales and purchases</li>
-      <li>A quick way to change your display name, and to sign out or switch accounts</li>
+      <li>Your profile, club and membership, plus sign out or switch accounts</li>
     </ul>
-    <p class="app-muted" style="margin:10px 0 0;">You sign in with your normal MCA account. It only shows your own information.</p>
   </div>
   <h2 class="app-steps-title">How to add it</h2>
-  <p class="app-muted">This page only works from the Home Screen icon, so add it once, then open it from there.</p>
   <ol class="app-steps" id="app-install-steps"></ol>
 </div>
 
@@ -178,6 +191,10 @@
         <div class="form-error" id="app-profile-error"></div>
         <div class="form-success" id="app-profile-success"></div>
         <button class="btn btn-primary" id="app-save-profile" type="button">Save</button>
+      </div>
+      <div class="app-card">
+        <div class="app-card-title">About You</div>
+        <div id="app-about"><div class="app-muted">Loading…</div></div>
       </div>
       <div class="app-card">
         <div class="app-card-title">Account</div>

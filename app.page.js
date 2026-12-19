@@ -1,6 +1,6 @@
 import { supabase, signOut } from './supabase.js';
 import {
-  fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
+  fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, likeEscape, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
   showError, showSuccess, clearMessages
 } from './economy.js';
 
@@ -26,22 +26,20 @@ function showInstallGuide() {
   let steps;
   if (iOS) {
     steps = [
-      'Open this page in <strong>Safari</strong>. If you are in another browser, use its Share menu or copy the link into Safari.',
-      'Tap the <strong>Share</strong> button ' + shareIcon + ' in the toolbar.',
-      'Scroll down and tap <strong>Add to Home Screen</strong>.',
+      'Open this page in <strong>Safari</strong>.',
+      'Tap <strong>Share</strong> ' + shareIcon + ', then <strong>Add to Home Screen</strong>.',
       'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else if (android) {
     steps = [
       'Open this page in <strong>Chrome</strong>.',
-      'Tap the <strong>menu</strong> button (three dots) at the top right.',
-      'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
+      'Tap the <strong>menu</strong> (three dots), then <strong>Add to Home screen</strong>.',
       'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else {
     steps = [
       'Open this page on your phone.',
-      'On iPhone, use Safari\u2019s <strong>Share</strong> button ' + shareIcon + ' then <strong>Add to Home Screen</strong>. On Android, use Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
+      'iPhone: Safari\u2019s <strong>Share</strong> ' + shareIcon + ' then <strong>Add to Home Screen</strong>. Android: Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
       'Open <strong>My MCA</strong> from your Home Screen.'
     ];
   }
@@ -58,6 +56,12 @@ if (!isInstalledApp()) {
 // member-gate.js shows the right message when this visitor may not use the
 // page; in that case never resolve, so nothing below loads member-only data.
 if (window._mcaMemberGate && !(await window._mcaMemberGate)) await new Promise(() => {});
+
+// Declared before the top-level await below, which runs the loaders.
+const OFFICER_FLAGS = [
+  ['can_manage_profile', 'Manage profile'], ['can_manage_funds', 'Manage funds'], ['can_manage_members', 'Manage officers'],
+  ['can_issue_shares', 'Issue shares'], ['can_pay_dividends', 'Pay dividends'], ['can_publish_reports', 'Publish reports']
+];
 
 const HISTORY_DAYS = 30;
 const HISTORY_LIMIT = 200;
@@ -80,6 +84,10 @@ if (!session) {
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
     showRole().catch(e => console.error('role load failed:', e)),
+    loadAbout().catch(e => {
+      console.error('about load failed:', e);
+      document.getElementById('app-about').innerHTML = '<div class="app-muted">Could not load your details.</div>';
+    }),
     loadCompanyInfo().catch(e => {
       console.error('company load failed:', e);
       const msg = '<div class="app-muted">Could not load companies.</div>';
@@ -132,16 +140,21 @@ async function loadCompanyInfo() {
       const c = r.economy_companies;
       const d = byId.get(c.id) || {};
       const wallet = accounts.find(a => a.id === d.account_id);
-      const bits = [];
-      if (r.role) bits.push(String(r.role).replace(/_/g, ' '));
-      bits.push(String(d.status || c.status || '').replace(/_/g, ' '));
-      if (d.last_trade_price != null) bits.push('last trade ' + fmtMarks(d.last_trade_price));
-      if (d.shares_issued != null) bits.push(fmtShares(d.shares_issued) + ' shares issued');
-      return '<div class="app-item"><div>' +
-        '<div class="app-item-main">' + escapeHtml(c.name) + (c.ticker ? ' (' + escapeHtml(c.ticker) + ')' : '') + '</div>' +
-        '<div class="app-item-sub">' + escapeHtml(bits.filter(Boolean).join(' · ')) + '</div>' +
-        '</div>' + (wallet ? '<div class="app-amt">' + escapeHtml(fmtMarks(wallet.balance)) + '</div>' : '') + '</div>';
+      return '<details class="app-biz" data-company="' + escapeHtml(c.id) + '">' +
+        '<summary><div class="app-item-main">' + escapeHtml(c.name) + (c.ticker ? ' (' + escapeHtml(c.ticker) + ')' : '') + '</div>' +
+        (wallet ? '<div class="app-amt" style="margin-left:auto;">' + escapeHtml(fmtMarks(wallet.balance)) + '</div>' : '') + '</summary>' +
+        '<div class="app-biz-body">' +
+        kv('Your role', String(r.role || '—').replace(/_/g, ' ')) +
+        kv('Status', String(d.status || c.status || '—').replace(/_/g, ' ')) +
+        (d.last_trade_price != null ? kv('Last trade', fmtMarks(d.last_trade_price)) : '') +
+        (d.shares_issued != null ? kv('Shares issued', fmtShares(d.shares_issued)) : '') +
+        '<div class="app-sub-title">Officers</div>' +
+        '<div class="app-officers"><div class="app-muted">Open to load…</div></div>' +
+        (r.can_manage_members ? addOfficerFormHtml(r) : '') +
+        '</div></details>';
     }).join('');
+    compEl.addEventListener('toggle', onCompanyToggle, true);
+    compEl.addEventListener('click', onCompanyClick);
   }
 
   if (!holdings || !holdings.length) {
@@ -156,6 +169,125 @@ async function loadCompanyInfo() {
         '<div class="app-item-sub">' + escapeHtml(fmtShares(qty) + ' shares') + '</div>' +
         '</div><div class="app-amt">' + escapeHtml(val) + '</div></div>';
     }).join('');
+  }
+}
+
+// ── Company officers (list + add) ────────────────────────────
+// Same server action the Stocks page uses (economy_add_company_member). The
+// server decides who may add officers and caps the permissions a caller can
+// hand out to the ones they hold themselves; this UI mirrors that but is
+// never the check. There is no remove action on the site, so none here.
+function addOfficerFormHtml(r) {
+  const boxes = OFFICER_FLAGS.map(([k, label]) => {
+    const has = !!r[k];
+    return '<label class="app-check' + (has ? '' : ' app-check-off') + '"><input type="checkbox" data-flag="' + k + '"' + (has ? '' : ' disabled') + '> ' + escapeHtml(label) + '</label>';
+  }).join('');
+  return '<div class="app-sub-title">Add an officer</div>' +
+    '<div class="app-add-officer">' +
+    '<div class="form-group"><label class="form-label">Username</label><input type="text" class="form-input app-off-username" placeholder="username" autocapitalize="none" autocomplete="off"></div>' +
+    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
+    '<div class="form-group"><label class="form-label">Permissions</label>' + boxes +
+    '<div class="form-hint">You can only give permissions you have yourself. They apply to this company only.</div></div>' +
+    '<div class="form-error app-off-err"></div><div class="form-success app-off-ok"></div>' +
+    '<div class="app-off-confirm" style="display:none;"></div>' +
+    '<button class="btn btn-primary app-off-add" type="button">Add officer</button>' +
+    '</div>';
+}
+
+async function onCompanyToggle(ev) {
+  const d = ev.target;
+  if (!d.classList || !d.classList.contains('app-biz') || !d.dataset.company || !d.open || d.dataset.loaded) return;
+  d.dataset.loaded = '1';
+  await loadOfficers(d);
+}
+
+async function loadOfficers(d) {
+  const slot = d.querySelector('.app-officers');
+  slot.innerHTML = '<div class="app-muted">Loading…</div>';
+  try {
+    const { data: members, error } = await supabase.from('economy_company_members')
+      .select('*').eq('company_id', d.dataset.company);
+    if (error) throw error;
+    if (!members || !members.length) { slot.innerHTML = '<div class="app-muted">No officers listed.</div>'; return; }
+    const ids = Array.from(new Set(members.map(m => m.user_id).filter(Boolean)));
+    const { data: profs } = await supabase.from('public_profiles').select('id,username,display_name').in('id', ids);
+    const byId = new Map((profs || []).map(p => [p.id, p]));
+    slot.innerHTML = members.map(m => {
+      const p = byId.get(m.user_id) || {};
+      const name = (p.display_name || p.username || 'Member') + (m.user_id === _user.id ? ' (you)' : '');
+      const perms = OFFICER_FLAGS.filter(([k]) => m[k]).map(([, l]) => l.toLowerCase());
+      return '<div class="app-item"><div>' +
+        '<div class="app-item-main">' + escapeHtml(name) + '</div>' +
+        '<div class="app-item-sub">' + escapeHtml(String(m.role || '').replace(/_/g, ' ') + ' · ' + (perms.join(', ') || 'no permissions')) + '</div>' +
+        '</div></div>';
+    }).join('');
+  } catch (e) {
+    console.error('officers load failed:', e);
+    d.dataset.loaded = '';
+    slot.innerHTML = '<div class="app-muted">Could not load officers.</div>';
+  }
+}
+
+// Two steps: "Add officer" shows a summary to confirm, then Confirm saves.
+async function onCompanyClick(ev) {
+  const btn = ev.target.closest && ev.target.closest('button');
+  if (!btn) return;
+  const d = btn.closest('details.app-biz');
+  if (!d || !d.dataset.company) return;
+  const box = d.querySelector('.app-add-officer');
+  if (!box) return;
+  const errEl = box.querySelector('.app-off-err');
+  const okEl = box.querySelector('.app-off-ok');
+  const conf = box.querySelector('.app-off-confirm');
+  const addBtn = box.querySelector('.app-off-add');
+
+  if (btn.classList.contains('app-off-cancel')) { conf.style.display = 'none'; conf.innerHTML = ''; addBtn.style.display = ''; return; }
+
+  if (btn.classList.contains('app-off-add')) {
+    clearMessages(errEl, okEl);
+    const username = box.querySelector('.app-off-username').value.trim();
+    if (!username) { showError(errEl, { message: 'Enter a username.' }); return; }
+    const role = box.querySelector('.app-off-role').value;
+    const flags = Array.from(box.querySelectorAll('input[data-flag]:checked')).map(i => i.dataset.flag);
+    const labels = OFFICER_FLAGS.filter(([k]) => flags.includes(k)).map(([, l]) => l.toLowerCase());
+    conf.innerHTML = '<div class="app-muted" style="margin:6px 0 10px;">Add <strong>' + escapeHtml(username) + '</strong> as ' + escapeHtml(role) +
+      ' with ' + escapeHtml(labels.join(', ') || 'no permissions') + '?</div>' +
+      '<button class="btn btn-primary app-off-confirm-btn" type="button">Confirm</button> ' +
+      '<button class="btn app-btn-out app-off-cancel" type="button">Cancel</button>';
+    conf.style.display = '';
+    addBtn.style.display = 'none';
+    return;
+  }
+
+  if (btn.classList.contains('app-off-confirm-btn')) {
+    clearMessages(errEl, okEl);
+    btn.disabled = true;
+    const username = box.querySelector('.app-off-username').value.trim();
+    const role = box.querySelector('.app-off-role').value;
+    const has = k => !!box.querySelector('input[data-flag="' + k + '"]:checked');
+    const done = () => { btn.disabled = false; conf.style.display = 'none'; conf.innerHTML = ''; addBtn.style.display = ''; };
+    try {
+      const { data: profile } = await supabase.from('public_profiles')
+        .select('id,username').ilike('username', likeEscape(username)).limit(1).maybeSingle();
+      // Exact-match guard: never grant officer powers to the wrong account.
+      if (!profile || String(profile.username || '').toLowerCase() !== username.toLowerCase()) {
+        done(); showError(errEl, { message: 'No player called "' + username + '".' }); return;
+      }
+      const { error } = await supabase.rpc('economy_add_company_member', {
+        p_company_id: d.dataset.company, p_user_id: profile.id, p_role: role,
+        p_can_manage_profile: has('can_manage_profile'), p_can_manage_funds: has('can_manage_funds'),
+        p_can_manage_members: has('can_manage_members'), p_can_issue_shares: has('can_issue_shares'),
+        p_can_pay_dividends: has('can_pay_dividends'), p_can_publish_reports: has('can_publish_reports')
+      });
+      done();
+      if (error) { showError(errEl, error); return; }
+      showSuccess(okEl, 'Added ' + username + '.');
+      box.querySelector('.app-off-username').value = '';
+      d.dataset.loaded = '1';
+      await loadOfficers(d);
+    } catch (e) {
+      done(); showError(errEl, { message: e.message || 'Could not add officer.' });
+    }
   }
 }
 
@@ -195,6 +327,53 @@ function wireSignOut() {
     catch (e) { console.error('sign out failed:', e); }
     location.reload();
   });
+}
+
+// ── About you (read-only) ────────────────────────────────────
+// Same fields account.html shows. Only the display name is editable here.
+function kv(label, value) {
+  return '<div class="app-kv"><span>' + escapeHtml(label) + '</span><span>' + escapeHtml(value) + '</span></div>';
+}
+
+function membershipLabel(p) {
+  const status = p.membership_status || 'none';
+  if (status === 'none') return 'Not a member';
+  const end = p.membership_current_period_end ? new Date(p.membership_current_period_end) : null;
+  if (!end || isNaN(end.getTime()) || end.getTime() <= Date.now()) return 'Expired';
+  const word = (status === 'active' || status === 'trialing') ? 'Active' : String(status).replace(/_/g, ' ');
+  return word + ' until ' + end.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+async function loadAbout() {
+  const el = document.getElementById('app-about');
+  const [{ data: p, error }, clubRes] = await Promise.all([
+    supabase.from('profiles')
+      .select('username, minecraft_username, minecraft_verified, membership_status, membership_current_period_end')
+      .eq('id', _user.id).maybeSingle(),
+    loadMyClub()
+  ]);
+  if (error) throw error;
+  const prof = p || {};
+  const mc = prof.minecraft_username
+    ? prof.minecraft_username + (prof.minecraft_verified ? ' (verified)' : ' (not verified)')
+    : 'Not linked';
+  el.innerHTML =
+    kv('Username', prof.username || '—') +
+    kv('Minecraft', mc) +
+    kv('Membership', membershipLabel(prof)) +
+    kv('Club', clubRes);
+}
+
+async function loadMyClub() {
+  const { data: mine, error } = await supabase.from('club_members')
+    .select('club_id, status').eq('user_id', _user.id).maybeSingle();
+  if (error) { console.error('club load failed:', error.message); return '—'; }
+  if (!mine) return 'None';
+  const { data: club } = await supabase.from('club_presidents')
+    .select('club_name, region').eq('id', mine.club_id).maybeSingle();
+  if (!club) return '—';
+  const name = club.club_name + (club.region ? ' — ' + club.region : '');
+  return mine.status === 'approved' ? name : name + ' (request pending)';
 }
 
 // ── Profile ──────────────────────────────────────────────────
@@ -295,23 +474,71 @@ function renderBusinesses(rows) {
   }
   const capped = rows && rows.length >= HISTORY_LIMIT;
   el.innerHTML = biz.map(a => {
-    let flow = '';
+    const held = Number(a.reserved_balance || 0);
+    let inn = 0, out = 0, recent = [];
     if (rows) {
-      let inn = 0, out = 0;
       for (const t of rows) {
         if (t.to_account_id === a.id) inn += Number(t.amount || 0);
         if (t.from_account_id === a.id) out += Number(t.amount || 0);
+        if ((t.to_account_id === a.id || t.from_account_id === a.id) && recent.length < 5) recent.push(t);
       }
-      flow = 'In ' + fmtMarks(inn) + ' · Out ' + fmtMarks(out) +
-        ' (last ' + (capped ? HISTORY_LIMIT + ' transactions' : HISTORY_DAYS + ' days') + ')';
     }
-    const held = Number(a.reserved_balance || 0);
-    return '<div class="app-item"><div>' +
-      '<div class="app-item-main">' + escapeHtml(a.name) + '</div>' +
-      '<div class="app-item-sub">' + escapeHtml(flow + (held > 0 ? (flow ? ' · ' : '') + fmtMarks(held) + ' reserved' : '') +
-        (a.is_frozen ? ' · frozen' : '')) + '</div>' +
-      '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
+    const period = capped ? 'last ' + HISTORY_LIMIT + ' transactions' : 'last ' + HISTORY_DAYS + ' days';
+    const recentHtml = !rows ? '<div class="app-muted">Could not load activity.</div>'
+      : (recent.length ? recent.map(t => {
+          const incoming = t.to_account_id === a.id;
+          return '<div class="app-item"><div>' +
+            '<div class="app-item-main">' + escapeHtml(String(t.type || '').replace(/_/g, ' ') + (t.memo ? ' — ' + t.memo : '')) + '</div>' +
+            '<div class="app-item-sub">' + escapeHtml(fmtDate(t.created_at)) + '</div></div>' +
+            '<div class="app-amt ' + (incoming ? 'app-in' : 'app-out') + '">' + escapeHtml((incoming ? '+ ' : '− ') + fmtMarks(t.amount)) + '</div></div>';
+        }).join('') : '<div class="app-muted">No activity in the ' + period + '.</div>');
+    return '<details class="app-biz" data-account="' + escapeHtml(a.id) + '">' +
+      '<summary><div class="app-item-main">' + escapeHtml(a.name) + '</div>' +
+      '<div class="app-amt" style="margin-left:auto;">' + escapeHtml(fmtMarks(a.balance)) + '</div></summary>' +
+      '<div class="app-biz-body">' +
+      kv('Available', fmtMarks(a.balance)) +
+      kv('Reserved', fmtMarks(held)) +
+      kv('Status', a.is_frozen ? 'Frozen' : 'Active') +
+      (rows ? kv('Money in (' + period + ')', fmtMarks(inn)) + kv('Money out (' + period + ')', fmtMarks(out)) : '') +
+      '<div class="app-sub-title">People with access</div>' +
+      '<div class="app-biz-people"><div class="app-muted">Open to load…</div></div>' +
+      '<div class="app-sub-title">Recent activity</div>' + recentHtml +
+      '</div></details>';
   }).join('');
+  // toggle does not bubble, so listen in the capture phase.
+  el.addEventListener('toggle', onBizToggle, true);
+}
+
+// People with access to a business wallet, loaded the first time it is opened.
+// Read-only. What this member is allowed to see is decided by RLS on the
+// server; a restricted view simply lists fewer people.
+async function onBizToggle(ev) {
+  const d = ev.target;
+  if (!d.classList || !d.classList.contains('app-biz') || !d.open || d.dataset.loaded) return;
+  d.dataset.loaded = '1';
+  const slot = d.querySelector('.app-biz-people');
+  slot.innerHTML = '<div class="app-muted">Loading…</div>';
+  try {
+    const { data: members, error } = await supabase.from('economy_account_members')
+      .select('*').eq('account_id', d.dataset.account);
+    if (error) throw error;
+    if (!members || !members.length) { slot.innerHTML = '<div class="app-muted">No one listed.</div>'; return; }
+    const ids = Array.from(new Set(members.map(m => m.user_id).filter(Boolean)));
+    const { data: profs } = await supabase.from('public_profiles').select('id,username,display_name').in('id', ids);
+    const byId = new Map((profs || []).map(p => [p.id, p]));
+    slot.innerHTML = members.map(m => {
+      const p = byId.get(m.user_id) || {};
+      const name = p.display_name || p.username || 'Member';
+      const you = m.user_id === _user.id ? ' (you)' : '';
+      const role = m.role ? String(m.role).replace(/_/g, ' ') : '';
+      return '<div class="app-item"><div class="app-item-main">' + escapeHtml(name + you) + '</div>' +
+        (role ? '<div class="app-item-sub" style="margin:0;">' + escapeHtml(role) + '</div>' : '') + '</div>';
+    }).join('');
+  } catch (e) {
+    console.error('business members failed:', e);
+    d.dataset.loaded = '';
+    slot.innerHTML = '<div class="app-muted">Could not load people.</div>';
+  }
 }
 
 function renderActivity(rows, ids) {
