@@ -893,6 +893,8 @@ async function renderManageCompany(tickerRaw) {
   }
   if (can('can_manage_members')) {
     document.getElementById('btn-add-officer').addEventListener('click', function () { addOfficer(c); });
+    document.getElementById('off-role').addEventListener('change', applyRolePreset);
+    applyRolePreset();
     document.querySelectorAll('[data-remove-officer]').forEach(function (b) {
       b.addEventListener('click', function () { removeOfficer(c, b.getAttribute('data-remove-officer')); });
     });
@@ -1081,7 +1083,7 @@ function officerPanel(officers) {
         '<div class="form-group"><label class="form-label" for="off-username">Add officer by username</label>' +
           '<input type="text" id="off-username" class="form-input" placeholder="username"></div>' +
         '<div class="form-group"><label class="form-label" for="off-role">Role</label>' +
-          '<select id="off-role" class="form-input"><option value="co_owner">Co-owner</option><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
+          '<select id="off-role" class="form-input"><option value="officer">Officer</option><option value="manager">Manager</option><option value="co_owner">Co-owner</option></select></div>' +
         '<div class="form-group"><label class="form-label">Permissions</label>' +
           '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-profile"> Manage profile</label>' +
           '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-funds"> Manage funds</label>' +
@@ -1099,6 +1101,23 @@ function officerPanel(officers) {
 
 // The server decides who may remove whom (owner > co-owner > manager > officer;
 // you can only remove people ranked below you). This button is never the check.
+// Picking a role shows only the permissions that role may have, all ticked.
+// The server still enforces every rule.
+const ROLE_PERMS = {
+  officer: ['perm-reports'],
+  manager: ['perm-profile', 'perm-funds', 'perm-div', 'perm-reports'],
+  co_owner: ['perm-profile', 'perm-funds', 'perm-members', 'perm-shares', 'perm-div', 'perm-reports']
+};
+function applyRolePreset() {
+  const allowed = ROLE_PERMS[document.getElementById('off-role').value] || [];
+  ['perm-profile', 'perm-funds', 'perm-members', 'perm-shares', 'perm-div', 'perm-reports'].forEach(function (id) {
+    const box = document.getElementById(id);
+    const ok = allowed.indexOf(id) !== -1;
+    box.parentElement.style.display = ok ? 'block' : 'none';
+    box.checked = ok;
+  });
+}
+
 async function removeOfficer(c, userId) {
   const errEl = document.getElementById('off-err2');
   const okEl = document.getElementById('off-ok2');
