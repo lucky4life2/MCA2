@@ -29,20 +29,20 @@ function showInstallGuide() {
       'Open this page in <strong>Safari</strong>. If you are in another browser, use its Share menu or copy the link into Safari.',
       'Tap the <strong>Share</strong> button ' + shareIcon + ' in the toolbar.',
       'Scroll down and tap <strong>Add to Home Screen</strong>.',
-      'Tap <strong>Add</strong>, then open <strong>MCA Home</strong> from your Home Screen.'
+      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else if (android) {
     steps = [
       'Open this page in <strong>Chrome</strong>.',
       'Tap the <strong>menu</strong> button (three dots) at the top right.',
       'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
-      'Tap <strong>Add</strong>, then open <strong>MCA Home</strong> from your Home Screen.'
+      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
     ];
   } else {
     steps = [
       'Open this page on your phone.',
       'On iPhone, use Safari\u2019s <strong>Share</strong> button ' + shareIcon + ' then <strong>Add to Home Screen</strong>. On Android, use Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
-      'Open <strong>MCA Home</strong> from your Home Screen.'
+      'Open <strong>My MCA</strong> from your Home Screen.'
     ];
   }
   // Steps are fixed text written above; nothing from the page URL or user data is inserted.
