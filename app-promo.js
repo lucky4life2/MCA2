@@ -1,6 +1,6 @@
-// "Get My MCA" prompts. Pages drop an empty <div data-app-promo="banner|card">
+// "Get MyMCA" prompts. Pages drop an empty <div data-app-promo="banner|card">
 // where the prompt belongs; this fills it in. It only shows on phones and
-// tablets that have not installed My MCA (the Home Screen app), and links to
+// tablets that have not installed MyMCA (the Home Screen app), and links to
 // /app, which shows the install steps. Nothing here touches accounts or data.
 (function () {
   var slots = document.querySelectorAll('[data-app-promo]');
@@ -32,7 +32,7 @@
       'display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--border,#dde3ee);' +
       'border-left:4px solid var(--blue,#18489e);border-radius:12px;padding:14px 16px;margin:0 0 16px;box-shadow:0 1px 2px rgba(0,0,0,.04);');
     var text = el('div', 'flex:1 1 220px;min-width:0;');
-    text.appendChild(el('div', 'font-weight:700;font-size:15px;color:var(--blue,#18489e);', 'Get My MCA on your Home Screen'));
+    text.appendChild(el('div', 'font-weight:700;font-size:15px;color:var(--blue,#18489e);', 'Get MyMCA on your Home Screen'));
     text.appendChild(el('div', 'font-size:13px;color:var(--muted,#5b6577);margin-top:2px;line-height:1.4;',
       'Your Marks, businesses and recent activity, one tap from your phone.'));
     box.appendChild(text);
