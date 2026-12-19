@@ -456,7 +456,6 @@ async function wireNotifications() {
   const toggle = document.getElementById('app-push-toggle');
   const opts = document.getElementById('app-push-options');
   const errEl = document.getElementById('app-push-error');
-  const test = document.getElementById('app-push-test');
   const help = document.getElementById('app-push-help');
   const recheck = document.getElementById('app-push-recheck');
   const fail = msg => showError(errEl, { message: msg });
@@ -531,16 +530,6 @@ async function wireNotifications() {
     const { error } = await supabase.from('push_subscriptions').update({ prefs: next }).eq('endpoint', sub.endpoint);
     if (error) { box.checked = !box.checked; fail('Could not save that. Try again.'); return; }
     prefs = next;
-  });
-
-  test.addEventListener('click', async () => {
-    clearErr();
-    test.disabled = true;
-    try {
-      const { data, error } = await supabase.functions.invoke('push-notify', { body: { action: 'test', endpoint: sub && sub.endpoint } });
-      if (error || (data && data.error)) throw new Error((data && data.error) || 'Could not send the test.');
-    } catch (e) { fail(e.message); }
-    finally { test.disabled = false; }
   });
 
   recheck.addEventListener('click', async () => {
