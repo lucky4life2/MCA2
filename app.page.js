@@ -1,5 +1,8 @@
 import { supabase } from './supabase.js';
-import { fmtMarks, fmtDate, escapeHtml, loadMyAccounts, showError, showSuccess, clearMessages } from './economy.js';
+import {
+  fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
+  showError, showSuccess, clearMessages
+} from './economy.js';
 
 // "My MCA" home page. Read-only summary of what the site already shows on
 // economy.html and account.html, plus a display-name editor and an Admin
@@ -29,7 +32,13 @@ if (!session) {
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
-    showRole().catch(e => console.error('role load failed:', e))
+    showRole().catch(e => console.error('role load failed:', e)),
+    loadCompanyInfo().catch(e => {
+      console.error('company load failed:', e);
+      const msg = '<div class="app-muted">Could not load companies.</div>';
+      document.getElementById('app-companies').innerHTML = msg;
+      document.getElementById('app-shares').innerHTML = msg;
+    })
   ]);
 }
 
@@ -47,6 +56,60 @@ async function showRole() {
   const el = document.getElementById('app-role');
   el.textContent = rows[0].roles.label || rows[0].roles.name;
   el.style.display = '';
+}
+
+// ── Companies ────────────────────────────────────────────────
+// Companies the member is an officer of, plus shares they hold. Wallet
+// balances come from economy_my_accounts, so loadMoney() must finish first.
+async function loadCompanyInfo() {
+  const compEl = document.getElementById('app-companies');
+  const shareEl = document.getElementById('app-shares');
+  let accounts = [];
+  try { accounts = await loadMyAccounts(); } catch (e) { /* shown by loadMoney */ }
+  const [roles, holdings] = await Promise.all([
+    loadMyCompanyRoles(),
+    loadMyHoldings(accounts.map(a => a.id))
+  ]);
+
+  const mine = (roles || []).filter(r => r.economy_companies);
+  if (!mine.length) {
+    compEl.innerHTML = '<div class="app-muted">You are not an officer of any company yet.</div>';
+  } else {
+    // Company details (own wallet, shares, last price) are public company data.
+    const ids = mine.map(r => r.economy_companies.id);
+    const { data: details, error } = await supabase.from('economy_companies')
+      .select('id,account_id,shares_issued,total_shares,last_trade_price,status').in('id', ids);
+    if (error) console.error('company details failed:', error.message);
+    const byId = new Map((details || []).map(d => [d.id, d]));
+    compEl.innerHTML = mine.map(r => {
+      const c = r.economy_companies;
+      const d = byId.get(c.id) || {};
+      const wallet = accounts.find(a => a.id === d.account_id);
+      const bits = [];
+      if (r.role) bits.push(String(r.role).replace(/_/g, ' '));
+      bits.push(String(d.status || c.status || '').replace(/_/g, ' '));
+      if (d.last_trade_price != null) bits.push('last trade ' + fmtMarks(d.last_trade_price));
+      if (d.shares_issued != null) bits.push(fmtShares(d.shares_issued) + ' shares issued');
+      return '<div class="app-item"><div>' +
+        '<div class="app-item-main">' + escapeHtml(c.name) + (c.ticker ? ' (' + escapeHtml(c.ticker) + ')' : '') + '</div>' +
+        '<div class="app-item-sub">' + escapeHtml(bits.filter(Boolean).join(' · ')) + '</div>' +
+        '</div>' + (wallet ? '<div class="app-amt">' + escapeHtml(fmtMarks(wallet.balance)) + '</div>' : '') + '</div>';
+    }).join('');
+  }
+
+  if (!holdings || !holdings.length) {
+    shareEl.innerHTML = '<div class="app-muted">You do not own any shares yet.</div>';
+  } else {
+    shareEl.innerHTML = holdings.map(h => {
+      const co = h.economy_companies || {};
+      const qty = Number(h.shares || 0) + Number(h.reserved_shares || 0);
+      const val = co.last_trade_price != null ? fmtMarks(qty * Number(co.last_trade_price)) : fmtPrice(null);
+      return '<div class="app-item"><div>' +
+        '<div class="app-item-main">' + escapeHtml(co.name || 'Company') + (co.ticker ? ' (' + escapeHtml(co.ticker) + ')' : '') + '</div>' +
+        '<div class="app-item-sub">' + escapeHtml(fmtShares(qty) + ' shares') + '</div>' +
+        '</div><div class="app-amt">' + escapeHtml(val) + '</div></div>';
+    }).join('');
+  }
 }
 
 // ── Tabs and refresh (all in-page; nothing navigates away) ─────
