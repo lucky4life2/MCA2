@@ -28,9 +28,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MCA Home">
   <style>
-    /* App shell: the site nav is hidden here so nothing on this page links
-       away except Sign In (signed out) and the Admin button (admins). */
-    body > nav, #nav-root { display: none !important; }
+    /* App shell: the site nav and footer are hidden here so nothing on this
+       page links away except Sign In (signed out). The footer (social and
+       legal links) lives under the More tab. */
+    body > nav, #nav-root, body > footer { display: none !important; }
+    .app-more-footer .footer-col:first-child { display: none; }
+    .app-more-footer footer { border-radius: 16px; overflow: hidden; margin: 0; }
     html, body { background: var(--bg); }
     body { margin: 0; padding: 0; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
     .app-shell { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -41,6 +44,7 @@
     .app-top-actions { display: flex; gap: 8px; align-items: center; }
     .app-icon-btn { background: rgba(255,255,255,.16); color: #fff; border: none; border-radius: 999px; min-width: 40px; height: 40px; padding: 0 14px;
       font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+    .app-role { background: rgba(255,255,255,.16); color: #fff; border-radius: 999px; height: 40px; padding: 0 14px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; }
     .app-icon-btn:active { background: rgba(255,255,255,.3); }
     .app-body { flex: 1; padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); }
     .app-panel[hidden] { display: none; }
@@ -99,7 +103,7 @@
     </div>
     <div class="app-top-actions">
       <button class="app-icon-btn" id="app-refresh" type="button" aria-label="Refresh">&#8635;</button>
-      <a class="app-icon-btn" id="app-admin-btn" href="admin.html" style="display:none;">Admin</a>
+      <span class="app-role" id="app-role" style="display:none;"></span>
     </div>
   </header>
 
@@ -136,6 +140,9 @@
         <button class="btn btn-primary" id="app-save-profile" type="button">Save</button>
       </div>
     </section>
+    <section class="app-panel" id="panel-more" role="tabpanel" aria-labelledby="tab-more" hidden>
+      <div class="app-more-footer" id="app-more-footer"></div>
+    </section>
   </main>
 
   <div class="app-tabs" role="navigation" aria-label="App sections">
@@ -143,6 +150,7 @@
       <button class="app-tab" id="tab-home" role="tab" type="button" data-tab="home" aria-selected="true"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home</button>
       <button class="app-tab" id="tab-activity" role="tab" type="button" data-tab="activity" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14"/><path d="M14 4l4 4-4 4"/><path d="M20 16H6"/><path d="M10 12l-4 4 4 4"/></svg>Activity</button>
       <button class="app-tab" id="tab-profile" role="tab" type="button" data-tab="profile" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</button>
+      <button class="app-tab" id="tab-more" role="tab" type="button" data-tab="more" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
     </div>
   </div>
 </div>
