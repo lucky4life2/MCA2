@@ -316,12 +316,23 @@
       return;
     }
       // Route through edge function so the revoke check is enforced server-side
-      const res = await fetch('https://hjaywokvgdzhvsoygctc.supabase.co/functions/v1/sign-in-with-email', {
+      // iPhone Home Screen apps often fail the first request after sitting idle
+      // with "Load failed" (a dead network connection), before it ever reaches
+      // the server. Nothing was sent, so trying once more is safe. A timeout
+      // is not retried: that request may have reached the server.
+      const signInOnce = () => fetch('https://hjaywokvgdzhvsoygctc.supabase.co/functions/v1/sign-in-with-email', {
         signal: AbortSignal.timeout(15000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: identifier, password }),
       });
+      let res;
+      try { res = await signInOnce(); }
+      catch (firstErr) {
+        if (firstErr && firstErr.name === 'TimeoutError') throw firstErr;
+        await new Promise(r => setTimeout(r, 600));
+        res = await signInOnce();
+      }
       const json = await res.json();
       if (!res.ok) {
         // The account exists and the password is correct, but the email was
