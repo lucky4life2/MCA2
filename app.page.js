@@ -9,6 +9,52 @@ import {
 // shortcut. Nothing here decides what anyone may do: the economy_* RPCs,
 // RLS and user_has_permission() do. A hidden button is a convenience only.
 
+// ── Install-only gate ────────────────────────────────────────
+// This page is meant to be used as an installed Home Screen app. Opened any
+// other way (a normal browser tab), it shows how to install it and stops;
+// nothing below runs, so no data is loaded.
+function isInstalledApp() {
+  return window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+}
+
+function showInstallGuide() {
+  const ua = navigator.userAgent || '';
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const shareIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
+  let steps;
+  if (iOS) {
+    steps = [
+      'Open this page in <strong>Safari</strong>. If you are in another browser, use its Share menu or copy the link into Safari.',
+      'Tap the <strong>Share</strong> button ' + shareIcon + ' in the toolbar.',
+      'Scroll down and tap <strong>Add to Home Screen</strong>.',
+      'Tap <strong>Add</strong>, then open <strong>MCA Home</strong> from your Home Screen.'
+    ];
+  } else if (android) {
+    steps = [
+      'Open this page in <strong>Chrome</strong>.',
+      'Tap the <strong>menu</strong> button (three dots) at the top right.',
+      'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
+      'Tap <strong>Add</strong>, then open <strong>MCA Home</strong> from your Home Screen.'
+    ];
+  } else {
+    steps = [
+      'Open this page on your phone.',
+      'On iPhone, use Safari\u2019s <strong>Share</strong> button ' + shareIcon + ' then <strong>Add to Home Screen</strong>. On Android, use Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
+      'Open <strong>MCA Home</strong> from your Home Screen.'
+    ];
+  }
+  // Steps are fixed text written above; nothing from the page URL or user data is inserted.
+  document.getElementById('app-install-steps').innerHTML = steps.map(s => '<li><span>' + s + '</span></li>').join('');
+  document.getElementById('app-install').style.display = '';
+}
+
+if (!isInstalledApp()) {
+  showInstallGuide();
+  await new Promise(() => {});
+}
+
 // member-gate.js shows the right message when this visitor may not use the
 // page; in that case never resolve, so nothing below loads member-only data.
 if (window._mcaMemberGate && !(await window._mcaMemberGate)) await new Promise(() => {});
