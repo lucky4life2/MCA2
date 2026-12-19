@@ -110,6 +110,13 @@
     .app-check { display: block; font-size: 13px; padding: 3px 0; }
     .app-check-off { color: var(--muted); }
     .app-add-officer .form-error, .app-add-officer .form-success { margin-bottom: 8px; }
+    .app-tab-fab { position: relative; }
+    .app-fab { width: 52px; height: 52px; border-radius: 50%; background: var(--blue); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+      margin-top: -22px; box-shadow: 0 4px 12px rgba(24,72,158,.35); border: 3px solid var(--white); }
+    .app-tab-fab[aria-selected="true"] .app-fab { box-shadow: 0 4px 14px rgba(24,72,158,.55); }
+    .app-tab-fab[aria-selected="true"] .app-tab-ico { transform: none; }
+    .app-wallet-group + .app-wallet-group { margin-top: 18px; }
+    .app-wallet-group > .app-sub-title { margin-top: 0; }
     .app-btn-out { background: var(--white); color: var(--blue); border: 1px solid var(--blue); }
     .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
   </style>
@@ -190,6 +197,21 @@
       </div>
     </section>
 
+    <section class="app-panel" id="panel-transfer" role="tabpanel" aria-labelledby="tab-transfer" hidden>
+      <div class="app-card">
+        <div class="app-card-title">Transfer Marks</div>
+        <div class="form-group"><label class="form-label" for="xfer-from">From</label><select id="xfer-from" class="form-input"></select></div>
+        <div class="form-group"><label class="form-label" for="xfer-to">To</label><select id="xfer-to" class="form-input"></select></div>
+        <div class="form-group" style="display:none;"><label class="form-label" for="xfer-who">Player username</label><input type="text" id="xfer-who" class="form-input" placeholder="username" autocapitalize="none" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label" for="xfer-amount">Amount</label><input type="number" id="xfer-amount" class="form-input" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
+        <div class="form-group"><label class="form-label" for="xfer-memo">Memo (optional)</label><input type="text" id="xfer-memo" class="form-input" maxlength="120"></div>
+        <div class="form-error" id="xfer-error"></div>
+        <div class="form-success" id="xfer-success"></div>
+        <div id="xfer-confirm" style="display:none;"></div>
+        <button class="btn btn-primary" id="xfer-review" type="button">Review transfer</button>
+      </div>
+    </section>
+
     <section class="app-panel" id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
       <div class="app-card">
         <div class="app-card-title">Quick Profile</div>
@@ -220,7 +242,8 @@
   <div class="app-tabs" role="navigation" aria-label="App sections">
     <div class="app-tabs-inner" role="tablist">
       <button class="app-tab" id="tab-home" role="tab" type="button" data-tab="home" aria-selected="true"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home</button>
-      <button class="app-tab" id="tab-activity" role="tab" type="button" data-tab="activity" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14"/><path d="M14 4l4 4-4 4"/><path d="M20 16H6"/><path d="M10 12l-4 4 4 4"/></svg>Activity</button>
+      <button class="app-tab" id="tab-activity" role="tab" type="button" data-tab="activity" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>Activity</button>
+      <button class="app-tab app-tab-fab" id="tab-transfer" role="tab" type="button" data-tab="transfer" aria-selected="false" aria-label="Transfer"><span class="app-fab"><svg class="app-tab-ico" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h14"/><path d="M15 5l4 4-4 4"/><path d="M19 15H5"/><path d="M9 11l-4 4 4 4"/></svg></span>Transfer</button>
       <button class="app-tab" id="tab-profile" role="tab" type="button" data-tab="profile" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</button>
       <button class="app-tab" id="tab-more" role="tab" type="button" data-tab="more" aria-selected="false"><svg class="app-tab-ico" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
     </div>

@@ -1,7 +1,7 @@
 import { supabase, signOut } from './supabase.js';
 import {
   fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, likeEscape, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
-  showError, showSuccess, clearMessages
+  showError, showSuccess, clearMessages, newToken
 } from './economy.js';
 
 // "My MCA" home page. Read-only summary of what the site already shows on
@@ -92,6 +92,7 @@ if (!session) {
   wireProfile();
   wireTabs();
   wireSignOut();
+  wireTransfer();
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
     loadMoney().catch(e => console.error('money load failed:', e)),
@@ -303,6 +304,111 @@ async function onCompanyClick(ev) {
   }
 }
 
+// ── Transfer ─────────────────────────────────────────────────
+// Same server action and steps as the Send Marks form on economy.html:
+// economy_transfer from one of your wallets to another of your wallets or to
+// a player's personal wallet, with a review step first. The server decides
+// whether a transfer is allowed; this form never moves anything by itself.
+let _xferToken = null;
+
+function wireTransfer() {
+  const from = document.getElementById('xfer-from');
+  const to = document.getElementById('xfer-to');
+  const who = document.getElementById('xfer-who');
+  const review = document.getElementById('xfer-review');
+  const confirmBox = document.getElementById('xfer-confirm');
+  const errEl = document.getElementById('xfer-error');
+  const okEl = document.getElementById('xfer-success');
+
+  from.addEventListener('focus', fillTransferOptions);
+  from.addEventListener('change', () => { fillTransferOptions(); closeConfirm(); });
+  to.addEventListener('change', () => { who.parentElement.style.display = to.value === '__player' ? '' : 'none'; closeConfirm(); });
+  ['xfer-amount', 'xfer-memo', 'xfer-who'].forEach(id => document.getElementById(id).addEventListener('input', closeConfirm));
+
+  function closeConfirm() { confirmBox.style.display = 'none'; confirmBox.innerHTML = ''; review.style.display = ''; _xferToken = null; }
+
+  review.addEventListener('click', async () => {
+    clearMessages(errEl, okEl);
+    const fromId = from.value;
+    const amount = Number(document.getElementById('xfer-amount').value);
+    const memo = document.getElementById('xfer-memo').value.trim() || null;
+    if (!fromId) { showError(errEl, { message: 'Pick a wallet to send from.' }); return; }
+    if (!to.value) { showError(errEl, { message: 'Pick where to send it.' }); return; }
+    if (!(amount > 0)) { showError(errEl, { message: 'Enter an amount greater than zero.' }); return; }
+
+    let toAccountId = null, toLabel = '';
+    review.disabled = true;
+    try {
+      if (to.value === '__player') {
+        const username = who.value.trim();
+        if (!username) { showError(errEl, { message: 'Enter the player\u2019s username.' }); return; }
+        const { data: profile } = await supabase.from('public_profiles').select('id,username,display_name')
+          .ilike('username', likeEscape(username)).limit(1).maybeSingle();
+        // This moves Marks irreversibly: only act on an exact username match.
+        if (!profile || String(profile.username || '').toLowerCase() !== username.toLowerCase()) {
+          showError(errEl, { message: 'No player called "' + username + '".' }); return;
+        }
+        const { data: acctId } = await supabase.rpc('economy_get_personal_account_id', { p_target_user_id: profile.id });
+        if (!acctId) { showError(errEl, { message: 'That player does not have a wallet yet.' }); return; }
+        toAccountId = acctId;
+        toLabel = profile.display_name ? profile.username + ' (' + profile.display_name + ')' : profile.username;
+      } else {
+        const own = _accounts.find(a => a.id === to.value);
+        if (!own || own.id === fromId) { showError(errEl, { message: 'Pick a different wallet to send to.' }); return; }
+        toAccountId = own.id; toLabel = own.name;
+      }
+    } finally { review.disabled = false; }
+
+    const src = _accounts.find(a => a.id === fromId);
+    // One token per intent: a retry of this same review reuses it so the server can de-duplicate.
+    _xferToken = newToken();
+    confirmBox.innerHTML =
+      '<div class="app-card-title" style="margin-top:6px;">Review</div>' +
+      kv('From', src ? src.name : 'wallet') + kv('To', toLabel) + kv('Amount', fmtMarks(amount)) + kv('Memo', memo || '\u2014') +
+      '<p class="app-muted" style="margin:10px 0;">Transfers are final. They move Marks between wallets and never create new ones.</p>' +
+      '<button class="btn btn-primary" id="xfer-send" type="button">Send</button> ' +
+      '<button class="btn app-btn-out" id="xfer-cancel" type="button">Cancel</button>';
+    confirmBox.style.display = '';
+    review.style.display = 'none';
+
+    document.getElementById('xfer-cancel').addEventListener('click', closeConfirm);
+    document.getElementById('xfer-send').addEventListener('click', async ev => {
+      const sendBtn = ev.currentTarget;
+      sendBtn.disabled = true;
+      const { error } = await supabase.rpc('economy_transfer', {
+        p_from: fromId, p_to: toAccountId, p_amount: amount, p_memo: memo, p_client_token: _xferToken
+      });
+      if (error) { sendBtn.disabled = false; showError(errEl, error); return; }
+      closeConfirm();
+      showSuccess(okEl, 'Sent ' + fmtMarks(amount) + ' to ' + toLabel + '.');
+      document.getElementById('xfer-amount').value = '';
+      document.getElementById('xfer-memo').value = '';
+      who.value = '';
+      await loadMoney().catch(e => console.error('refresh after transfer failed:', e));
+      fillTransferOptions();
+    });
+  });
+
+  fillTransferOptions();
+}
+
+// Fill both pickers from the wallets loaded so far, keeping the current choices.
+function fillTransferOptions() {
+  const from = document.getElementById('xfer-from');
+  const to = document.getElementById('xfer-to');
+  if (!from || !to) return;
+  const keepFrom = from.value, keepTo = to.value;
+  const label = a => (a.name || 'Wallet') + ' \u2014 ' + fmtMarks(a.balance);
+  const opt = (v, t) => '<option value="' + escapeHtml(v) + '">' + escapeHtml(t) + '</option>';
+  from.innerHTML = _accounts.length ? _accounts.map(a => opt(a.id, label(a))).join('') : opt('', 'No wallets');
+  if (keepFrom && _accounts.some(a => a.id === keepFrom)) from.value = keepFrom;
+  const others = _accounts.filter(a => a.id !== from.value);
+  to.innerHTML = opt('', 'Choose\u2026') +
+    (others.length ? '<optgroup label="My wallets">' + others.map(a => opt(a.id, a.name || 'Wallet')).join('') + '</optgroup>' : '') +
+    '<optgroup label="Someone else"><option value="__player">Another player\u2026</option></optgroup>';
+  if (keepTo && (keepTo === '__player' || others.some(a => a.id === keepTo))) to.value = keepTo;
+}
+
 // ── Tabs and refresh (all in-page; nothing navigates away) ─────
 function wireTabs() {
   const tabs = Array.from(document.querySelectorAll('.app-tab'));
@@ -455,6 +561,7 @@ async function loadMoney() {
   document.getElementById('app-wallets-count').textContent = String(_accounts.length);
 
   renderWallets();
+  fillTransferOptions();
 
   const ids = _accounts.map(a => a.id);
   let rows = [];
@@ -488,17 +595,24 @@ function renderWallets() {
     el.innerHTML = '<div class="app-muted">No wallets yet.</div>';
     return;
   }
-  el.innerHTML = _accounts.map(a => {
-    const type = String(a.type || 'wallet').replace(/_/g, ' ');
+  const row = a => {
     const held = Number(a.reserved_balance || 0);
-    const bits = [type.charAt(0).toUpperCase() + type.slice(1)];
+    const bits = [];
     if (held > 0) bits.push(fmtMarks(held) + ' reserved');
     if (a.is_frozen) bits.push('frozen');
     return '<div class="app-item"><div>' +
       '<div class="app-item-main">' + escapeHtml(a.name || 'Wallet') + '</div>' +
-      '<div class="app-item-sub">' + escapeHtml(bits.join(' · ')) + '</div>' +
+      (bits.length ? '<div class="app-item-sub">' + escapeHtml(bits.join(' · ')) + '</div>' : '') +
       '</div><div class="app-amt">' + escapeHtml(fmtMarks(a.balance)) + '</div></div>';
-  }).join('');
+  };
+  const groups = [
+    ['Personal', _accounts.filter(a => a.type === 'personal')],
+    ['Business', _accounts.filter(a => a.type === 'business')],
+    ['Other', _accounts.filter(a => a.type !== 'personal' && a.type !== 'business')]
+  ].filter(g => g[1].length);
+  el.innerHTML = groups.map(g =>
+    '<div class="app-wallet-group"><div class="app-sub-title">' + g[0] + '</div>' + g[1].map(row).join('') + '</div>'
+  ).join('');
 }
 
 function renderBusinesses(rows) {
