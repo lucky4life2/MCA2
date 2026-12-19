@@ -76,7 +76,8 @@
     .app-what-list { margin: 0; padding-left: 1.1rem; font-size: 14px; line-height: 1.5; color: var(--black); }
     .app-what-list li { margin-bottom: 4px; }
     .app-steps-title { font-family: 'Times New Roman', serif; color: var(--blue); font-size: 1.25rem; margin: 1.5rem 0 .5rem; }
-    .app-other { margin-top: 1.25rem; }
+    .app-steps-sub { font-size: 14px; font-weight: 700; color: var(--black); margin: 1.25rem 0 0; }
+    .app-steps-sub + .app-steps { margin-top: .6rem; }
     .app-steps { margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: step; }
     .app-steps li { counter-increment: step; display: flex; gap: 14px; align-items: flex-start; background: var(--white); border: 1px solid var(--border);
       border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; font-size: 15px; line-height: 1.4; color: var(--black); }
@@ -133,9 +134,7 @@
   </div>
   <h2 class="app-steps-title" id="app-steps-title">How to add it</h2>
   <p class="app-muted" id="app-steps-intro"></p>
-  <ol class="app-steps" id="app-install-steps"></ol>
-  <h2 class="app-steps-title" id="app-other-title" style="display:none;"></h2>
-  <ol class="app-steps" id="app-other-steps" style="display:none;"></ol>
+  <div id="app-install-sections"></div>
   <p class="app-muted" id="app-install-after" style="margin-top:14px;"></p>
 </div>
 

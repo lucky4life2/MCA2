@@ -23,52 +23,40 @@ function showInstallGuide() {
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua);
   const shareIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
-  let steps, intro, otherTitle = '', otherSteps = [];
-  const samsungSteps = [
-    'Open this page in <strong>Samsung Internet</strong>.',
-    'Tap the <strong>menu</strong> button (three lines) at the bottom right.',
-    'Tap <strong>Add page to</strong>, then <strong>Home screen</strong>.',
-    'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home screen.'
-  ];
-  if (iOS) {
-    intro = 'On iPhone and iPad, use Safari.';
-    steps = [
+
+  // Every phone is covered here; the one you are on is listed first.
+  const sections = {
+    iphone: { title: 'iPhone and iPad (Apple)', steps: [
       'Open this page in <strong>Safari</strong>.',
       'Tap the <strong>Share</strong> button ' + shareIcon + ' at the bottom (or top) of the screen.',
       'Scroll down and tap <strong>Add to Home Screen</strong>.',
       'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home Screen.'
-    ];
-  } else if (android) {
-    intro = 'Most Android phones use Chrome. Samsung phones usually use Samsung Internet, so both are below.';
-    steps = [
+    ] },
+    android: { title: 'Android (Chrome)', steps: [
       'Open this page in <strong>Chrome</strong>.',
       'Tap the <strong>menu</strong> (three dots) at the top right.',
       'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
       'Tap <strong>Add</strong> or <strong>Install</strong>. Then open <strong>My MCA</strong> from your Home screen.'
-    ];
-    otherTitle = 'On a Samsung phone';
-    otherSteps = samsungSteps;
-  } else {
-    intro = 'My MCA is made for phones and tablets, so open this page on yours. Here is how, depending on the phone.';
-    steps = [
-      'Open <strong>minecraftclubofamerica.me/app</strong> on your phone.',
-      '<strong>iPhone:</strong> in Safari tap <strong>Share</strong> ' + shareIcon + ', then <strong>Add to Home Screen</strong>, then <strong>Add</strong>.',
-      '<strong>Android:</strong> in Chrome tap the menu (three dots), then <strong>Add to Home screen</strong> or <strong>Install app</strong>.',
-      '<strong>Samsung:</strong> in Samsung Internet tap the menu (three lines), then <strong>Add page to</strong>, then <strong>Home screen</strong>.',
-      'Open <strong>My MCA</strong> from your Home Screen.'
-    ];
-  }
+    ] },
+    samsung: { title: 'Samsung phones (Samsung Internet)', steps: [
+      'Open this page in <strong>Samsung Internet</strong>.',
+      'Tap the <strong>menu</strong> button (three lines) at the bottom right.',
+      'Tap <strong>Add page to</strong>, then <strong>Home screen</strong>.',
+      'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home screen.'
+    ] }
+  };
+  const order = iOS ? ['iphone', 'android', 'samsung'] : (android ? ['android', 'samsung', 'iphone'] : ['iphone', 'android', 'samsung']);
+  const intro = (iOS || android)
+    ? 'Follow the steps for your phone.'
+    : 'My MCA is made for phones. Open minecraftclubofamerica.me/app on your phone, then follow the steps for it.';
+
   document.getElementById('app-steps-intro').textContent = intro;
   document.getElementById('app-install-after').textContent = 'Always open My MCA from the new Home Screen icon. This page only shows the app from there.';
-  // Steps are fixed text written above; nothing from the page URL or user data is inserted.
-  document.getElementById('app-install-steps').innerHTML = steps.map(s => '<li><span>' + s + '</span></li>').join('');
-  if (otherSteps.length) {
-    document.getElementById('app-other-title').textContent = otherTitle;
-    document.getElementById('app-other-title').style.display = '';
-    const ol = document.getElementById('app-other-steps');
-    ol.innerHTML = otherSteps.map(s => '<li><span>' + s + '</span></li>').join('');
-    ol.style.display = '';
-  }
+  // Everything below is fixed text written above; nothing from the page URL or user data is inserted.
+  document.getElementById('app-install-sections').innerHTML = order.map(k =>
+    '<h3 class="app-steps-sub">' + sections[k].title + '</h3>' +
+    '<ol class="app-steps">' + sections[k].steps.map(s => '<li><span>' + s + '</span></li>').join('') + '</ol>'
+  ).join('');
   document.getElementById('app-install').style.display = '';
 }
 
