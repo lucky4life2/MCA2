@@ -1,6 +1,6 @@
 import { supabase, signOut } from './supabase.js';
 import {
-  fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
+  fmtMarks, fmtDate, fmtShares, fmtPrice, escapeHtml, likeEscape, loadMyAccounts, loadMyCompanyRoles, loadMyHoldings,
   showError, showSuccess, clearMessages
 } from './economy.js';
 
@@ -56,6 +56,12 @@ if (!isInstalledApp()) {
 // member-gate.js shows the right message when this visitor may not use the
 // page; in that case never resolve, so nothing below loads member-only data.
 if (window._mcaMemberGate && !(await window._mcaMemberGate)) await new Promise(() => {});
+
+// Declared before the top-level await below, which runs the loaders.
+const OFFICER_FLAGS = [
+  ['can_manage_profile', 'Manage profile'], ['can_manage_funds', 'Manage funds'], ['can_manage_members', 'Manage officers'],
+  ['can_issue_shares', 'Issue shares'], ['can_pay_dividends', 'Pay dividends'], ['can_publish_reports', 'Publish reports']
+];
 
 const HISTORY_DAYS = 30;
 const HISTORY_LIMIT = 200;
@@ -134,16 +140,21 @@ async function loadCompanyInfo() {
       const c = r.economy_companies;
       const d = byId.get(c.id) || {};
       const wallet = accounts.find(a => a.id === d.account_id);
-      const bits = [];
-      if (r.role) bits.push(String(r.role).replace(/_/g, ' '));
-      bits.push(String(d.status || c.status || '').replace(/_/g, ' '));
-      if (d.last_trade_price != null) bits.push('last trade ' + fmtMarks(d.last_trade_price));
-      if (d.shares_issued != null) bits.push(fmtShares(d.shares_issued) + ' shares issued');
-      return '<div class="app-item"><div>' +
-        '<div class="app-item-main">' + escapeHtml(c.name) + (c.ticker ? ' (' + escapeHtml(c.ticker) + ')' : '') + '</div>' +
-        '<div class="app-item-sub">' + escapeHtml(bits.filter(Boolean).join(' · ')) + '</div>' +
-        '</div>' + (wallet ? '<div class="app-amt">' + escapeHtml(fmtMarks(wallet.balance)) + '</div>' : '') + '</div>';
+      return '<details class="app-biz" data-company="' + escapeHtml(c.id) + '">' +
+        '<summary><div class="app-item-main">' + escapeHtml(c.name) + (c.ticker ? ' (' + escapeHtml(c.ticker) + ')' : '') + '</div>' +
+        (wallet ? '<div class="app-amt" style="margin-left:auto;">' + escapeHtml(fmtMarks(wallet.balance)) + '</div>' : '') + '</summary>' +
+        '<div class="app-biz-body">' +
+        kv('Your role', String(r.role || '—').replace(/_/g, ' ')) +
+        kv('Status', String(d.status || c.status || '—').replace(/_/g, ' ')) +
+        (d.last_trade_price != null ? kv('Last trade', fmtMarks(d.last_trade_price)) : '') +
+        (d.shares_issued != null ? kv('Shares issued', fmtShares(d.shares_issued)) : '') +
+        '<div class="app-sub-title">Officers</div>' +
+        '<div class="app-officers"><div class="app-muted">Open to load…</div></div>' +
+        (r.can_manage_members ? addOfficerFormHtml(r) : '') +
+        '</div></details>';
     }).join('');
+    compEl.addEventListener('toggle', onCompanyToggle, true);
+    compEl.addEventListener('click', onCompanyClick);
   }
 
   if (!holdings || !holdings.length) {
@@ -158,6 +169,125 @@ async function loadCompanyInfo() {
         '<div class="app-item-sub">' + escapeHtml(fmtShares(qty) + ' shares') + '</div>' +
         '</div><div class="app-amt">' + escapeHtml(val) + '</div></div>';
     }).join('');
+  }
+}
+
+// ── Company officers (list + add) ────────────────────────────
+// Same server action the Stocks page uses (economy_add_company_member). The
+// server decides who may add officers and caps the permissions a caller can
+// hand out to the ones they hold themselves; this UI mirrors that but is
+// never the check. There is no remove action on the site, so none here.
+function addOfficerFormHtml(r) {
+  const boxes = OFFICER_FLAGS.map(([k, label]) => {
+    const has = !!r[k];
+    return '<label class="app-check' + (has ? '' : ' app-check-off') + '"><input type="checkbox" data-flag="' + k + '"' + (has ? '' : ' disabled') + '> ' + escapeHtml(label) + '</label>';
+  }).join('');
+  return '<div class="app-sub-title">Add an officer</div>' +
+    '<div class="app-add-officer">' +
+    '<div class="form-group"><label class="form-label">Username</label><input type="text" class="form-input app-off-username" placeholder="username" autocapitalize="none" autocomplete="off"></div>' +
+    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="manager">Manager</option><option value="officer">Officer</option></select></div>' +
+    '<div class="form-group"><label class="form-label">Permissions</label>' + boxes +
+    '<div class="form-hint">You can only give permissions you have yourself. They apply to this company only.</div></div>' +
+    '<div class="form-error app-off-err"></div><div class="form-success app-off-ok"></div>' +
+    '<div class="app-off-confirm" style="display:none;"></div>' +
+    '<button class="btn btn-primary app-off-add" type="button">Add officer</button>' +
+    '</div>';
+}
+
+async function onCompanyToggle(ev) {
+  const d = ev.target;
+  if (!d.classList || !d.classList.contains('app-biz') || !d.dataset.company || !d.open || d.dataset.loaded) return;
+  d.dataset.loaded = '1';
+  await loadOfficers(d);
+}
+
+async function loadOfficers(d) {
+  const slot = d.querySelector('.app-officers');
+  slot.innerHTML = '<div class="app-muted">Loading…</div>';
+  try {
+    const { data: members, error } = await supabase.from('economy_company_members')
+      .select('*').eq('company_id', d.dataset.company);
+    if (error) throw error;
+    if (!members || !members.length) { slot.innerHTML = '<div class="app-muted">No officers listed.</div>'; return; }
+    const ids = Array.from(new Set(members.map(m => m.user_id).filter(Boolean)));
+    const { data: profs } = await supabase.from('public_profiles').select('id,username,display_name').in('id', ids);
+    const byId = new Map((profs || []).map(p => [p.id, p]));
+    slot.innerHTML = members.map(m => {
+      const p = byId.get(m.user_id) || {};
+      const name = (p.display_name || p.username || 'Member') + (m.user_id === _user.id ? ' (you)' : '');
+      const perms = OFFICER_FLAGS.filter(([k]) => m[k]).map(([, l]) => l.toLowerCase());
+      return '<div class="app-item"><div>' +
+        '<div class="app-item-main">' + escapeHtml(name) + '</div>' +
+        '<div class="app-item-sub">' + escapeHtml(String(m.role || '').replace(/_/g, ' ') + ' · ' + (perms.join(', ') || 'no permissions')) + '</div>' +
+        '</div></div>';
+    }).join('');
+  } catch (e) {
+    console.error('officers load failed:', e);
+    d.dataset.loaded = '';
+    slot.innerHTML = '<div class="app-muted">Could not load officers.</div>';
+  }
+}
+
+// Two steps: "Add officer" shows a summary to confirm, then Confirm saves.
+async function onCompanyClick(ev) {
+  const btn = ev.target.closest && ev.target.closest('button');
+  if (!btn) return;
+  const d = btn.closest('details.app-biz');
+  if (!d || !d.dataset.company) return;
+  const box = d.querySelector('.app-add-officer');
+  if (!box) return;
+  const errEl = box.querySelector('.app-off-err');
+  const okEl = box.querySelector('.app-off-ok');
+  const conf = box.querySelector('.app-off-confirm');
+  const addBtn = box.querySelector('.app-off-add');
+
+  if (btn.classList.contains('app-off-cancel')) { conf.style.display = 'none'; conf.innerHTML = ''; addBtn.style.display = ''; return; }
+
+  if (btn.classList.contains('app-off-add')) {
+    clearMessages(errEl, okEl);
+    const username = box.querySelector('.app-off-username').value.trim();
+    if (!username) { showError(errEl, { message: 'Enter a username.' }); return; }
+    const role = box.querySelector('.app-off-role').value;
+    const flags = Array.from(box.querySelectorAll('input[data-flag]:checked')).map(i => i.dataset.flag);
+    const labels = OFFICER_FLAGS.filter(([k]) => flags.includes(k)).map(([, l]) => l.toLowerCase());
+    conf.innerHTML = '<div class="app-muted" style="margin:6px 0 10px;">Add <strong>' + escapeHtml(username) + '</strong> as ' + escapeHtml(role) +
+      ' with ' + escapeHtml(labels.join(', ') || 'no permissions') + '?</div>' +
+      '<button class="btn btn-primary app-off-confirm-btn" type="button">Confirm</button> ' +
+      '<button class="btn app-btn-out app-off-cancel" type="button">Cancel</button>';
+    conf.style.display = '';
+    addBtn.style.display = 'none';
+    return;
+  }
+
+  if (btn.classList.contains('app-off-confirm-btn')) {
+    clearMessages(errEl, okEl);
+    btn.disabled = true;
+    const username = box.querySelector('.app-off-username').value.trim();
+    const role = box.querySelector('.app-off-role').value;
+    const has = k => !!box.querySelector('input[data-flag="' + k + '"]:checked');
+    const done = () => { btn.disabled = false; conf.style.display = 'none'; conf.innerHTML = ''; addBtn.style.display = ''; };
+    try {
+      const { data: profile } = await supabase.from('public_profiles')
+        .select('id,username').ilike('username', likeEscape(username)).limit(1).maybeSingle();
+      // Exact-match guard: never grant officer powers to the wrong account.
+      if (!profile || String(profile.username || '').toLowerCase() !== username.toLowerCase()) {
+        done(); showError(errEl, { message: 'No player called "' + username + '".' }); return;
+      }
+      const { error } = await supabase.rpc('economy_add_company_member', {
+        p_company_id: d.dataset.company, p_user_id: profile.id, p_role: role,
+        p_can_manage_profile: has('can_manage_profile'), p_can_manage_funds: has('can_manage_funds'),
+        p_can_manage_members: has('can_manage_members'), p_can_issue_shares: has('can_issue_shares'),
+        p_can_pay_dividends: has('can_pay_dividends'), p_can_publish_reports: has('can_publish_reports')
+      });
+      done();
+      if (error) { showError(errEl, error); return; }
+      showSuccess(okEl, 'Added ' + username + '.');
+      box.querySelector('.app-off-username').value = '';
+      d.dataset.loaded = '1';
+      await loadOfficers(d);
+    } catch (e) {
+      done(); showError(errEl, { message: e.message || 'Could not add officer.' });
+    }
   }
 }
 
