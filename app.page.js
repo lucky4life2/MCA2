@@ -86,6 +86,7 @@ if (!session) {
   wireProfile();
   wireTabs();
   wireSignOut();
+  wireTheme();
   wireTransfer();
   await Promise.all([
     loadProfile().catch(e => console.error('profile load failed:', e)),
@@ -431,6 +432,33 @@ function mountFooter() {
 // ── Sign out ─────────────────────────────────────────────────
 // Uses the site's own signOut() (ends any role preview first), then reloads
 // to the signed-out screen, where Sign In lets someone use another account.
+// ── Appearance ───────────────────────────────────────────────
+// Same storage key and rules as the site toggle in nav.js: a saved choice
+// wins, otherwise the phone's setting decides. "Phone" clears the choice.
+function wireTheme() {
+  const root = document.documentElement;
+  const btns = Array.from(document.querySelectorAll('[data-theme-choice]'));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  function stored() { try { return localStorage.getItem('mca_theme'); } catch (e) { return null; } }
+  function paint() {
+    const s = stored();
+    const cur = (s === 'dark' || s === 'light') ? s : 'system';
+    btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === cur)));
+    if (meta) meta.setAttribute('content', root.getAttribute('data-theme') === 'dark' ? '#1a2035' : '#18489e');
+  }
+  function apply(choice) {
+    const dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.classList.add('mca-no-transition');
+    void root.offsetWidth;
+    if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
+    try { if (choice === 'system') localStorage.removeItem('mca_theme'); else localStorage.setItem('mca_theme', choice); } catch (e) {}
+    requestAnimationFrame(() => root.classList.remove('mca-no-transition'));
+    paint();
+  }
+  btns.forEach(b => b.addEventListener('click', () => apply(b.dataset.themeChoice)));
+  paint();
+}
+
 function wireSignOut() {
   const btn = document.getElementById('app-sign-out');
   btn.addEventListener('click', async () => {

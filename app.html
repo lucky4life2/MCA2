@@ -117,6 +117,16 @@
     .app-tab-fab[aria-selected="true"] .app-tab-ico { transform: none; }
     .app-wallet-group + .app-wallet-group { margin-top: 18px; }
     .app-wallet-group > .app-sub-title { margin-top: 0; }
+    .app-seg { display: flex; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+    .app-seg-btn { flex: 1; border: none; background: transparent; color: var(--mid); font: inherit; font-size: 14px; font-weight: 600; padding: 10px 0; border-radius: 9px; cursor: pointer; }
+    .app-seg-btn[aria-pressed="true"] { background: var(--blue); color: #fff; }
+    /* Dark mode: the light blue needs dark text on top of it (same rule the site uses). */
+    [data-theme="dark"] .app-top, [data-theme="dark"] .app-icon-btn, [data-theme="dark"] .app-role,
+    [data-theme="dark"] .btn-primary, [data-theme="dark"] .app-fab, [data-theme="dark"] .app-steps li::before,
+    [data-theme="dark"] .app-seg-btn[aria-pressed="true"] { color: #111620; }
+    [data-theme="dark"] .app-icon-btn, [data-theme="dark"] .app-role { background: rgba(17,22,32,.16); }
+    [data-theme="dark"] .app-card { box-shadow: none; }
+    [data-theme="dark"] .app-fab { box-shadow: none; }
     .app-btn-out { background: var(--white); color: var(--blue); border: 1px solid var(--blue); }
     .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
   </style>
@@ -235,6 +245,14 @@
       </div>
     </section>
     <section class="app-panel" id="panel-more" role="tabpanel" aria-labelledby="tab-more" hidden>
+      <div class="app-card">
+        <div class="app-card-title">Appearance</div>
+        <div class="app-seg" id="app-theme" role="group" aria-label="Appearance">
+          <button type="button" class="app-seg-btn" data-theme-choice="system" aria-pressed="false">Phone</button>
+          <button type="button" class="app-seg-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+          <button type="button" class="app-seg-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
       <div class="app-more-footer" id="app-more-footer"></div>
     </section>
   </main>
