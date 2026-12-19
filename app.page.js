@@ -23,28 +23,51 @@ function showInstallGuide() {
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua);
   const shareIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg>';
-  let steps;
+  let steps, intro, others = [];
   if (iOS) {
+    intro = 'On iPhone and iPad, Safari is the most reliable way.';
     steps = [
       'Open this page in <strong>Safari</strong>.',
-      'Tap <strong>Share</strong> ' + shareIcon + ', then <strong>Add to Home Screen</strong>.',
-      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
+      'Tap the <strong>Share</strong> button ' + shareIcon + ' at the bottom (or top) of the screen.',
+      'Scroll down and tap <strong>Add to Home Screen</strong>.',
+      'Tap <strong>Add</strong>. Then open <strong>My MCA</strong> from your Home Screen.'
+    ];
+    others = [
+      '<strong>Chrome, Edge or Firefox on iPhone:</strong> tap the <strong>Share</strong> button or the menu (three dots), then <strong>Add to Home Screen</strong>. If you do not see it, copy this page\u2019s link and open it in Safari instead.',
+      '<strong>Opened from a link in another app</strong> (Discord, messages, email): tap the compass or &ldquo;Open in browser&rdquo; button first, or copy the link into Safari.'
     ];
   } else if (android) {
+    intro = 'On Android, Chrome works well.';
     steps = [
       'Open this page in <strong>Chrome</strong>.',
-      'Tap the <strong>menu</strong> (three dots), then <strong>Add to Home screen</strong>.',
-      'Tap <strong>Add</strong>, then open <strong>My MCA</strong> from your Home Screen.'
+      'Tap the <strong>menu</strong> (three dots) at the top right.',
+      'Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>).',
+      'Tap <strong>Add</strong> or <strong>Install</strong>. Then open <strong>My MCA</strong> from your Home screen.'
+    ];
+    others = [
+      '<strong>Samsung Internet:</strong> tap the menu (three lines), then <strong>Add page to</strong>, then <strong>Home screen</strong>.',
+      '<strong>Firefox:</strong> tap the menu (three dots), then <strong>Install</strong> or <strong>Add to Home screen</strong>.',
+      '<strong>Edge:</strong> tap the menu (three dots), then <strong>Add to phone</strong> or <strong>Add to Home screen</strong>.',
+      '<strong>Opened from a link in another app:</strong> use &ldquo;Open in browser&rdquo; first, or copy the link into Chrome.'
     ];
   } else {
+    intro = 'My MCA is made for phones and tablets, so open this page on yours. Here is how, depending on the phone.';
     steps = [
-      'Open this page on your phone.',
-      'iPhone: Safari\u2019s <strong>Share</strong> ' + shareIcon + ' then <strong>Add to Home Screen</strong>. Android: Chrome\u2019s menu then <strong>Add to Home screen</strong>.',
+      'Open <strong>minecraftclubofamerica.me/app</strong> on your phone.',
+      '<strong>iPhone:</strong> in Safari tap <strong>Share</strong> ' + shareIcon + ', then <strong>Add to Home Screen</strong>, then <strong>Add</strong>.',
+      '<strong>Android:</strong> in Chrome tap the menu (three dots), then <strong>Add to Home screen</strong> or <strong>Install app</strong>.',
       'Open <strong>My MCA</strong> from your Home Screen.'
     ];
+    others = [
+      '<strong>Other browsers</strong> (Samsung Internet, Firefox, Edge, or Chrome on iPhone) have the same option in their menu or Share button, usually called <strong>Add to Home Screen</strong>.'
+    ];
   }
+  document.getElementById('app-steps-intro').textContent = intro;
+  document.getElementById('app-install-after').textContent = 'Always open My MCA from the new Home Screen icon. This page only shows the app from there.';
   // Steps are fixed text written above; nothing from the page URL or user data is inserted.
   document.getElementById('app-install-steps').innerHTML = steps.map(s => '<li><span>' + s + '</span></li>').join('');
+  document.getElementById('app-other-list').innerHTML = others.map(s => '<li>' + s + '</li>').join('');
+  document.getElementById('app-other-browsers').style.display = '';
   document.getElementById('app-install').style.display = '';
 }
 
