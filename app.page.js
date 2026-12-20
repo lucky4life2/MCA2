@@ -65,16 +65,21 @@ if (window._mcaMemberGate && !(await window._mcaMemberGate)) await new Promise((
 
 // Declared before the top-level await below, which runs the loaders.
 const OFFICER_FLAGS = [
-  ['can_manage_profile', 'Manage profile'], ['can_manage_funds', 'Manage funds'], ['can_manage_members', 'Manage officers'],
-  ['can_issue_shares', 'Issue shares'], ['can_pay_dividends', 'Pay dividends'], ['can_publish_reports', 'Publish reports']
+  ['can_edit_profile', 'Edit company profile'], ['can_set_share_price', 'Set share price'],
+  ['can_view_funds', 'View funds'], ['can_move_funds', 'Move funds'], ['can_dissolve', 'Dissolve company'],
+  ['can_add_officers', 'Add officers'], ['can_remove_officers', 'Remove officers'],
+  ['can_open_offering', 'Open an offering'], ['can_close_offering', 'Close an offering'],
+  ['can_propose_dividend', 'Propose a dividend'], ['can_pay_dividend', 'Pay a dividend'], ['can_cancel_dividend', 'Cancel a dividend'],
+  ['can_publish_reports', 'Publish reports']
 ];
 
 // Which permissions each role may have. Picking a role shows only these and
 // ticks the ones you hold yourself. The server still enforces every rule.
 const ROLE_FLAGS = {
   officer: ['can_publish_reports'],
-  manager: ['can_manage_profile', 'can_manage_funds', 'can_pay_dividends', 'can_publish_reports'],
-  co_owner: ['can_manage_profile', 'can_manage_funds', 'can_manage_members', 'can_issue_shares', 'can_pay_dividends', 'can_publish_reports']
+  manager: ['can_edit_profile', 'can_set_share_price', 'can_view_funds', 'can_move_funds',
+            'can_propose_dividend', 'can_pay_dividend', 'can_cancel_dividend', 'can_publish_reports'],
+  co_owner: OFFICER_FLAGS.map(f => f[0])
 };
 
 function applyRolePreset(box) {
@@ -188,8 +193,8 @@ async function loadCompanyInfo() {
         (d.last_trade_price != null ? kv('Last trade', fmtMarks(d.last_trade_price)) : '') +
         (d.shares_issued != null ? kv('Shares issued', fmtShares(d.shares_issued)) : '') +
         '<div class="app-sub-title">Officers</div>' +
-        '<div class="app-officers"><div class="app-muted">Open to load…</div></div>' +
-        (r.can_manage_members ? addOfficerFormHtml(r) : '') +
+        '<div class="app-officers" data-can-remove="' + (r.can_remove_officers ? '1' : '') + '"><div class="app-muted">Open to load…</div></div>' +
+        (r.can_add_officers ? addOfficerFormHtml(r) : '') +
         '</div></details>';
     }).join('');
     compEl.addEventListener('toggle', onCompanyToggle, true);
@@ -270,7 +275,7 @@ async function loadOfficers(d) {
         '<div class="app-item-main">' + escapeHtml(name) + '</div>' +
         '<div class="app-item-sub">' + escapeHtml(String(m.role || '').replace(/_/g, ' ') + ' · ' + (perms.join(', ') || 'no permissions')) + '</div>' +
         '</div>' +
-        (m.role !== 'founder' && m.user_id !== _user.id
+        (m.role !== 'founder' && m.user_id !== _user.id && slot.dataset.canRemove
           ? '<button class="btn app-btn-out app-off-remove" type="button" data-user="' + escapeHtml(m.user_id) + '">Remove</button>' : '') +
         '</div>';
     }).join('');
@@ -344,9 +349,19 @@ async function onCompanyClick(ev) {
       }
       const { error } = await supabase.rpc('economy_add_company_member', {
         p_company_id: d.dataset.company, p_user_id: profile.id, p_role: role,
-        p_can_manage_profile: has('can_manage_profile'), p_can_manage_funds: has('can_manage_funds'),
-        p_can_manage_members: has('can_manage_members'), p_can_issue_shares: has('can_issue_shares'),
-        p_can_pay_dividends: has('can_pay_dividends'), p_can_publish_reports: has('can_publish_reports')
+        p_can_edit_profile: has('can_edit_profile'),
+        p_can_set_share_price: has('can_set_share_price'),
+        p_can_view_funds: has('can_view_funds'),
+        p_can_move_funds: has('can_move_funds'),
+        p_can_dissolve: has('can_dissolve'),
+        p_can_add_officers: has('can_add_officers'),
+        p_can_remove_officers: has('can_remove_officers'),
+        p_can_open_offering: has('can_open_offering'),
+        p_can_close_offering: has('can_close_offering'),
+        p_can_propose_dividend: has('can_propose_dividend'),
+        p_can_pay_dividend: has('can_pay_dividend'),
+        p_can_cancel_dividend: has('can_cancel_dividend'),
+        p_can_publish_reports: has('can_publish_reports')
       });
       done();
       if (error) { showError(errEl, error); return; }

@@ -7,6 +7,22 @@ import {
   loadOpenOfferings, loadMyCompanyRoles, likeEscape
 } from './economy.js';
 
+// Declared up here: the page renders from top-level await before the rest of this file is evaluated.
+const OFFICER_PERMS = [
+  ['can_edit_profile', 'Edit company profile'], ['can_set_share_price', 'Set share price'],
+  ['can_view_funds', 'View funds'], ['can_move_funds', 'Move funds'], ['can_dissolve', 'Dissolve company'],
+  ['can_add_officers', 'Add officers'], ['can_remove_officers', 'Remove officers'],
+  ['can_open_offering', 'Open an offering'], ['can_close_offering', 'Close an offering'],
+  ['can_propose_dividend', 'Propose a dividend'], ['can_pay_dividend', 'Pay a dividend'], ['can_cancel_dividend', 'Cancel a dividend'],
+  ['can_publish_reports', 'Publish reports']
+];
+const ROLE_PERMS = {
+  officer: ['can_publish_reports'],
+  manager: ['can_edit_profile', 'can_set_share_price', 'can_view_funds', 'can_move_funds',
+            'can_propose_dividend', 'can_pay_dividend', 'can_cancel_dividend', 'can_publish_reports'],
+  co_owner: OFFICER_PERMS.map(function (p) { return p[0]; })
+};
+
 // member-gate.js shows the right message when this visitor may not use the page;
 // in that case never resolve, so nothing below loads member-only data.
 if (window._mcaMemberGate && !(await window._mcaMemberGate)) await new Promise(() => {});
@@ -862,7 +878,7 @@ async function renderManageCompany(tickerRaw) {
   const { data: officers } = await supabase.from('economy_company_members')
     // Audit fix (stocks:company-members:public-company-officer-roster),
     // defence in depth: fetch only the columns the officer panel renders.
-    .select('user_id,role,can_manage_profile,can_manage_funds,can_manage_members,can_issue_shares,can_pay_dividends,can_publish_reports')
+    .select('user_id,role,can_edit_profile,can_set_share_price,can_view_funds,can_move_funds,can_dissolve,can_add_officers,can_remove_officers,can_open_offering,can_close_offering,can_propose_dividend,can_pay_dividend,can_cancel_dividend,can_publish_reports')
     .eq('company_id', c.id);
   await loadDirectory();
 
@@ -875,26 +891,30 @@ async function renderManageCompany(tickerRaw) {
       '</div>' +
       '<p class="econ-caveat">The company account is separate from your personal wallet. Offering proceeds land there, not in your own Marks.</p>' +
       '</div></div>' +
-    (can('can_issue_shares') ? offeringPanel(offerings) : '') +
-    (can('can_pay_dividends') ? dividendPanel() : '') +
-    (can('can_manage_members') ? officerPanel(officers) : '');
+    (can('can_open_offering') || can('can_close_offering') ? offeringPanel(offerings) : '') +
+    (can('can_propose_dividend') ? dividendPanel() : '') +
+    (can('can_add_officers') || can('can_remove_officers') ? officerPanel(officers, can('can_add_officers'), can('can_remove_officers')) : '');
 
-  if (can('can_issue_shares')) {
-    document.getElementById('btn-create-offering').addEventListener('click', function () { createOffering(c); });
-    view.querySelectorAll('[data-submit-offering]').forEach(function (b) {
+  if (can('can_open_offering') || can('can_close_offering')) {
+    const createBtn = document.getElementById('btn-create-offering');
+    if (createBtn && can('can_open_offering')) createBtn.addEventListener('click', function () { createOffering(c); });
+    if (can('can_open_offering')) view.querySelectorAll('[data-submit-offering]').forEach(function (b) {
       b.addEventListener('click', function () { submitOffering(b.getAttribute('data-submit-offering'), c); });
     });
-    view.querySelectorAll('[data-close-offering]').forEach(function (b) {
+    if (can('can_close_offering')) view.querySelectorAll('[data-close-offering]').forEach(function (b) {
       b.addEventListener('click', function () { closeOffering(b.getAttribute('data-close-offering'), c); });
     });
   }
-  if (can('can_pay_dividends')) {
-    document.getElementById('btn-propose-dividend').addEventListener('click', function () { proposeDividend(c); });
+  if (can('can_propose_dividend')) {
+    document.getElementById('btn-propose-dividend').addEventListener('click', function () { proposeDividend(c, !!can('can_pay_dividend')); });
   }
-  if (can('can_manage_members')) {
-    document.getElementById('btn-add-officer').addEventListener('click', function () { addOfficer(c); });
-    document.getElementById('off-role').addEventListener('change', applyRolePreset);
-    applyRolePreset();
+  if (can('can_add_officers') || can('can_remove_officers')) {
+    const addBtn = document.getElementById('btn-add-officer');
+    if (addBtn) {
+      addBtn.addEventListener('click', function () { addOfficer(c); });
+      document.getElementById('off-role').addEventListener('change', applyRolePreset);
+      applyRolePreset();
+    }
     document.querySelectorAll('[data-remove-officer]').forEach(function (b) {
       b.addEventListener('click', function () { removeOfficer(c, b.getAttribute('data-remove-officer')); });
     });
@@ -1020,14 +1040,14 @@ function dividendPanel() {
 // Without this guard a double-click proposed and paid two separate dividends —
 // real Marks leaving the company account twice for one action. The button
 // stays disabled across the confirm dialog too.
-async function proposeDividend(c) {
+async function proposeDividend(c, canPay) {
   const divBtn = document.getElementById('btn-propose-dividend');
   if (divBtn) { if (divBtn.disabled) return; divBtn.disabled = true; }
-  try { await proposeDividendInner(c); }
+  try { await proposeDividendInner(c, canPay); }
   finally { if (divBtn) divBtn.disabled = false; }
 }
 
-async function proposeDividendInner(c) {
+async function proposeDividendInner(c, canPay) {
   const errEl = document.getElementById('div-err');
   const okEl = document.getElementById('div-ok');
   clearMessages(errEl, okEl);
@@ -1044,6 +1064,7 @@ async function proposeDividendInner(c) {
   const dividend = Array.isArray(data) ? data[0] : data;
   if (!dividend?.id) { showError(errEl, { message: 'Could not create the dividend.' }); return; }
 
+  if (!canPay) { showSuccess(okEl, 'Dividend proposed. Someone who can pay dividends needs to pay it.'); return; }
   const ok = await confirmAction({
     title: 'Pay this dividend now?',
     lines: [
@@ -1060,42 +1081,48 @@ async function proposeDividendInner(c) {
   showSuccess(okEl, 'Dividend paid.');
 }
 
-function officerPanel(officers) {
+function officerPanel(officers, canAdd, canRemove) {
   return '<div class="econ-section"><div class="econ-section-header"><div class="econ-section-title">Officers</div></div>' +
     '<div class="econ-section-body">' +
       ((officers || []).length
         ? officers.map(function (m) {
-            const perms = ['can_manage_profile', 'can_manage_funds', 'can_manage_members',
-                           'can_issue_shares', 'can_pay_dividends', 'can_publish_reports']
-              .filter(function (k) { return m[k]; })
-              .map(function (k) { return k.replace('can_', '').replace(/_/g, ' '); });
+            const perms = OFFICER_PERMS
+              .filter(function (p) { return m[p[0]]; })
+              .map(function (p) { return p[1].toLowerCase(); });
             return '<div class="econ-row"><div>' +
               '<div class="econ-row-main">' + escapeHtml(nameOf(m.user_id, 'Unknown')) + '</div>' +
               '<div class="econ-row-detail">' + escapeHtml(m.role) + ' · ' +
                 escapeHtml(perms.join(', ') || 'no permissions') + '</div>' +
             '</div>' +
-            (m.role !== 'founder' && (!_session || m.user_id !== _session.user.id)
+            (canRemove && m.role !== 'founder' && (!_session || m.user_id !== _session.user.id)
               ? '<button class="btn" type="button" data-remove-officer="' + escapeHtml(m.user_id) + '">Remove</button>' : '') +
             '</div>';
           }).join('')
         : '<p class="econ-muted">No officers listed.</p>') +
-      '<div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--border);">' +
+      (canAdd ? '<div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--border);">' +
         '<div class="form-group"><label class="form-label" for="off-username">Add officer by username</label>' +
           '<input type="text" id="off-username" class="form-input" placeholder="username"></div>' +
         '<div class="form-group"><label class="form-label" for="off-role">Role</label>' +
           '<select id="off-role" class="form-input"><option value="officer">Officer</option><option value="manager">Manager</option><option value="co_owner">Co-owner</option></select></div>' +
         '<div class="form-group"><label class="form-label">Permissions</label>' +
-          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-profile"> Manage profile</label>' +
-          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-funds"> Manage funds</label>' +
-          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-members"> Manage officers</label>' +
-          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-shares"> Issue shares</label>' +
-          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-div"> Pay dividends</label>' +
-          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-reports"> Publish reports</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_edit_profile"> Edit company profile</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_set_share_price"> Set share price</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_view_funds"> View funds</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_move_funds"> Move funds</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_dissolve"> Dissolve company</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_add_officers"> Add officers</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_remove_officers"> Remove officers</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_open_offering"> Open an offering</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_close_offering"> Close an offering</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_propose_dividend"> Propose a dividend</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_pay_dividend"> Pay a dividend</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_cancel_dividend"> Cancel a dividend</label>' +
+          '<label style="font-size:13px;display:block;"><input type="checkbox" id="perm-can_publish_reports"> Publish reports</label>' +
         '</div>' +
         '<p class="econ-caveat">These permissions apply to this company only. An officer here has no access to any other company’s tools.</p>' +
         '<div class="form-error" id="off-err2"></div><div class="form-success" id="off-ok2"></div>' +
         '<button class="btn btn-primary" id="btn-add-officer">Add officer</button>' +
-      '</div>' +
+      '</div>' : '') +
     '</div></div>';
 }
 
@@ -1103,16 +1130,12 @@ function officerPanel(officers) {
 // you can only remove people ranked below you). This button is never the check.
 // Picking a role shows only the permissions that role may have, all ticked.
 // The server still enforces every rule.
-const ROLE_PERMS = {
-  officer: ['perm-reports'],
-  manager: ['perm-profile', 'perm-funds', 'perm-div', 'perm-reports'],
-  co_owner: ['perm-profile', 'perm-funds', 'perm-members', 'perm-shares', 'perm-div', 'perm-reports']
-};
 function applyRolePreset() {
   const allowed = ROLE_PERMS[document.getElementById('off-role').value] || [];
-  ['perm-profile', 'perm-funds', 'perm-members', 'perm-shares', 'perm-div', 'perm-reports'].forEach(function (id) {
-    const box = document.getElementById(id);
-    const ok = allowed.indexOf(id) !== -1;
+  OFFICER_PERMS.forEach(function (p) {
+    const box = document.getElementById('perm-' + p[0]);
+    if (!box) return;
+    const ok = allowed.indexOf(p[0]) !== -1;
     box.parentElement.style.display = ok ? 'block' : 'none';
     box.checked = ok;
   });
@@ -1154,12 +1177,19 @@ async function addOfficer(c) {
   const { error } = await supabase.rpc('economy_add_company_member', {
     p_company_id: c.id, p_user_id: profile.id,
     p_role: document.getElementById('off-role').value,
-    p_can_manage_profile: document.getElementById('perm-profile').checked,
-    p_can_manage_funds: document.getElementById('perm-funds').checked,
-    p_can_manage_members: document.getElementById('perm-members').checked,
-    p_can_issue_shares: document.getElementById('perm-shares').checked,
-    p_can_pay_dividends: document.getElementById('perm-div').checked,
-    p_can_publish_reports: document.getElementById('perm-reports').checked
+    p_can_edit_profile: document.getElementById('perm-can_edit_profile').checked,
+    p_can_set_share_price: document.getElementById('perm-can_set_share_price').checked,
+    p_can_view_funds: document.getElementById('perm-can_view_funds').checked,
+    p_can_move_funds: document.getElementById('perm-can_move_funds').checked,
+    p_can_dissolve: document.getElementById('perm-can_dissolve').checked,
+    p_can_add_officers: document.getElementById('perm-can_add_officers').checked,
+    p_can_remove_officers: document.getElementById('perm-can_remove_officers').checked,
+    p_can_open_offering: document.getElementById('perm-can_open_offering').checked,
+    p_can_close_offering: document.getElementById('perm-can_close_offering').checked,
+    p_can_propose_dividend: document.getElementById('perm-can_propose_dividend').checked,
+    p_can_pay_dividend: document.getElementById('perm-can_pay_dividend').checked,
+    p_can_cancel_dividend: document.getElementById('perm-can_cancel_dividend').checked,
+    p_can_publish_reports: document.getElementById('perm-can_publish_reports').checked
   });
   if (error) { showError(errEl, error); return; }
   showSuccess(okEl, 'Added ' + username + '.');
