@@ -86,6 +86,13 @@ function applyRolePreset(box) {
   });
 }
 
+// Declared up here because the signed-in code below runs before the rest of
+// this file has been evaluated.
+const TAB_NAMES = ['home', 'activity', 'transfer', 'profile', 'more'];
+const PENDING_KEY = 'mymcaPendingTabs';
+let _currentTab = 'home';
+let _pending = {};
+
 const HISTORY_DAYS = 30;
 const HISTORY_LIMIT = 200;
 
@@ -457,10 +464,6 @@ function fillTransferOptions() {
 }
 
 // ── Tabs and refresh (all in-page; nothing navigates away) ─────
-const TAB_NAMES = ['home', 'activity', 'transfer', 'profile', 'more'];
-const PENDING_KEY = 'mymcaPendingTabs';
-let _currentTab = 'home';
-let _pending = {};
 
 function loadPending() {
   try { _pending = JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (e) { _pending = {}; }
