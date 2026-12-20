@@ -457,15 +457,73 @@ function fillTransferOptions() {
 }
 
 // ── Tabs and refresh (all in-page; nothing navigates away) ─────
+const TAB_NAMES = ['home', 'activity', 'transfer', 'profile', 'more'];
+const PENDING_KEY = 'mymcaPendingTabs';
+let _currentTab = 'home';
+let _pending = {};
+
+function loadPending() {
+  try { _pending = JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (e) { _pending = {}; }
+}
+function renderDots() {
+  document.querySelectorAll('.app-tab').forEach(t => {
+    const n = _pending[t.dataset.tab] || 0;
+    const ico = t.querySelector('.app-tab-ico');
+    let dot = t.querySelector('.app-tab-dot');
+    if (!n) { if (dot) dot.remove(); return; }
+    if (!dot && ico && ico.parentNode) { dot = document.createElement('span'); dot.className = 'app-tab-dot'; ico.parentNode.insertBefore(dot, ico.nextSibling); }
+    if (dot) dot.textContent = String(n);
+  });
+}
+function savePending() {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(_pending)); } catch (e) { /* per-device nicety */ }
+  renderDots();
+}
+
+// Notifications waiting on the lock screen become small numbers on the tabs
+// they belong to (until that tab is viewed); then the icon badge and the
+// lock-screen copies are cleared. Does nothing where unsupported.
+async function absorbNotifications() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        for (const n of await reg.getNotifications()) {
+          let tab = '';
+          try { tab = new URL(n.data && n.data.url, location.origin).searchParams.get('tab') || ''; } catch (e) { tab = ''; }
+          if (TAB_NAMES.includes(tab) && tab !== _currentTab) _pending[tab] = (_pending[tab] || 0) + 1;
+          n.close();
+        }
+      }
+    }
+    if (navigator.clearAppBadge) await navigator.clearAppBadge();
+  } catch (e) { /* badges are a nicety */ }
+  savePending();
+}
+
 function wireTabs() {
   const tabs = Array.from(document.querySelectorAll('.app-tab'));
   function show(name) {
+    _currentTab = name;
+    if (_pending[name]) { delete _pending[name]; savePending(); }
     tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     document.querySelectorAll('.app-panel').forEach(p => { p.hidden = (p.id !== 'panel-' + name); });
     if (name === 'more') mountFooter();
     window.scrollTo(0, 0);
   }
   tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  loadPending();
+  // A tapped banner opens the tab it is about (?tab=...), then cleans the address.
+  try {
+    const want = new URLSearchParams(location.search).get('tab');
+    if (want && TAB_NAMES.includes(want)) { show(want); history.replaceState(null, '', '/app.html'); }
+  } catch (e) { /* stay on Home */ }
+  renderDots();
+  absorbNotifications();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) absorbNotifications(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+    if (ev.data && ev.data.type === 'mymca-push') absorbNotifications();
+  });
   // Full reload: refreshes the data and also picks up a newer version of the page.
   document.getElementById('app-refresh').addEventListener('click', () => location.reload());
 }
@@ -488,18 +546,6 @@ function mountFooter() {
 // Same storage key and rules as the site toggle in nav.js: a saved choice
 // wins, otherwise the phone's setting decides. "Phone" clears the choice.
 // ── Notifications ────────────────────────────────────────────
-// Opening the app clears the red number on its icon and the notifications
-// that made it. Quietly does nothing where badges are not supported.
-async function clearBadge() {
-  try {
-    if (navigator.clearAppBadge) await navigator.clearAppBadge();
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) (await reg.getNotifications()).forEach(n => n.close());
-    }
-  } catch (e) { /* badges are a nicety */ }
-}
-
 // Web push. The server (push-notify) sends; this device signs up, and the
 // switches below are saved on this device's row. A phone only offers push
 // to an installed app, which is the only way this page runs.
@@ -608,8 +654,7 @@ async function wireNotifications() {
   });
 
   // Back from Settings: look again without needing a tap.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { paint().catch(() => {}); clearBadge(); } });
-  clearBadge();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) paint().catch(() => {}); });
 
   await paint();
 }
