@@ -17,7 +17,7 @@ const OFFICER_PERMS = [
   ['can_publish_reports', 'Publish reports']
 ];
 const ROLE_PERMS = {
-  officer: ['can_publish_reports'],
+  officer: ['can_view_funds', 'can_publish_reports'],
   manager: ['can_edit_profile', 'can_set_share_price', 'can_view_funds', 'can_move_funds',
             'can_propose_dividend', 'can_pay_dividend', 'can_cancel_dividend', 'can_publish_reports'],
   co_owner: OFFICER_PERMS.map(function (p) { return p[0]; })
