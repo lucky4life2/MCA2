@@ -9,7 +9,7 @@
 //   - Network-first with a cache fallback, so visitors always get the
 //     latest shell when online, and something usable when offline.
 // Bump this on any change to the cached set so old caches get cleared out.
-const CACHE_NAME = 'mca-shell-v3';
+const CACHE_NAME = 'mca-shell-v4';
 
 const PRECACHE_URLS = [
   '/',
@@ -77,16 +77,32 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
   const title = String(data.title || 'MyMCA').slice(0, 120);
-  event.waitUntil(self.registration.showNotification(title, {
-    body: String(data.body || '').slice(0, 240),
-    icon: '/images/icons/icon-192.png',
-    badge: '/images/icons/icon-192.png',
-    data: { url: typeof data.url === 'string' ? data.url : '/app.html' }
-  }));
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body: String(data.body || '').slice(0, 240),
+      icon: '/images/icons/icon-192.png',
+      badge: '/images/icons/icon-192.png',
+      data: { url: typeof data.url === 'string' ? data.url : '/app.html' }
+    });
+    await syncBadge();
+  })());
 });
+
+// Red number on the Home Screen icon = notifications still sitting unread.
+// Opening the app clears them (see app.page.js). Where the browser has no
+// badge support this does nothing.
+async function syncBadge() {
+  try {
+    if (!self.navigator || !self.navigator.setAppBadge) return;
+    const n = (await self.registration.getNotifications()).length;
+    if (n > 0) await self.navigator.setAppBadge(n);
+    else await self.navigator.clearAppBadge();
+  } catch (e) { /* badges are a nicety */ }
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  event.waitUntil(syncBadge());
   let target = '/app.html';
   try {
     const u = new URL(event.notification.data && event.notification.data.url, self.location.origin);
