@@ -92,6 +92,8 @@ const TAB_NAMES = ['home', 'activity', 'transfer', 'profile', 'more'];
 const PENDING_KEY = 'mymcaPendingTabs';
 let _currentTab = 'home';
 let _pending = {};
+const SEEN_KEY = 'mymcaSeenNotifs';
+let _absorbing = null;
 
 const HISTORY_DAYS = 30;
 const HISTORY_LIMIT = 200;
@@ -535,8 +537,6 @@ function onUnreadTap(ev) {
 // Runs one at a time and remembers which notifications it already counted, so
 // opening the app twice (or the phone keeping a copy on the lock screen) never
 // counts the same one again. Does nothing where unsupported.
-const SEEN_KEY = 'mymcaSeenNotifs';
-let _absorbing = null;
 function absorbNotifications() {
   if (!_absorbing) _absorbing = doAbsorb().finally(() => { _absorbing = null; });
   return _absorbing;
