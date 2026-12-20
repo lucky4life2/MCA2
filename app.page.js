@@ -76,7 +76,7 @@ const OFFICER_FLAGS = [
 // Which permissions each role may have. Picking a role shows only these and
 // ticks the ones you hold yourself. The server still enforces every rule.
 const ROLE_FLAGS = {
-  officer: ['can_publish_reports'],
+  officer: ['can_view_funds', 'can_publish_reports'],
   manager: ['can_edit_profile', 'can_set_share_price', 'can_view_funds', 'can_move_funds',
             'can_propose_dividend', 'can_pay_dividend', 'can_cancel_dividend', 'can_publish_reports'],
   co_owner: OFFICER_FLAGS.map(f => f[0])
