@@ -481,6 +481,31 @@ function renderDots() {
 function savePending() {
   try { localStorage.setItem(PENDING_KEY, JSON.stringify(_pending)); } catch (e) { /* per-device nicety */ }
   renderDots();
+  applyUnread();
+}
+
+// What a waiting notification points at is darkened until you tap it:
+// Activity darkens the newest rows (one per waiting notification), Home darkens
+// the Shares I Own card. Tapping it clears it and takes 1 off the tab number.
+function applyUnread() {
+  const act = _pending.activity || 0;
+  document.querySelectorAll('#app-activity .app-item').forEach((r, i) => r.classList.toggle('app-unread', i < act));
+  const shares = document.getElementById('app-shares');
+  if (shares && shares.parentElement) shares.parentElement.classList.toggle('app-unread', (_pending.home || 0) > 0);
+}
+function onUnreadTap(ev) {
+  const row = ev.target.closest && ev.target.closest('#app-activity .app-item.app-unread');
+  if (row) {
+    row.classList.remove('app-unread');
+    _pending.activity = Math.max(0, (_pending.activity || 0) - 1);
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(_pending)); } catch (e) { /* nicety */ }
+    renderDots();
+    return;
+  }
+  const card = ev.target.closest && ev.target.closest('.app-card.app-unread');
+  if (card && card.contains(document.getElementById('app-shares'))) {
+    delete _pending.home; savePending();
+  }
 }
 
 // Notifications waiting on the lock screen become small numbers on the tabs
@@ -494,7 +519,7 @@ async function absorbNotifications() {
         for (const n of await reg.getNotifications()) {
           let tab = '';
           try { tab = new URL(n.data && n.data.url, location.origin).searchParams.get('tab') || ''; } catch (e) { tab = ''; }
-          if (TAB_NAMES.includes(tab) && tab !== _currentTab) _pending[tab] = (_pending[tab] || 0) + 1;
+          if (TAB_NAMES.includes(tab)) _pending[tab] = (_pending[tab] || 0) + 1;
           n.close();
         }
       }
@@ -508,7 +533,6 @@ function wireTabs() {
   const tabs = Array.from(document.querySelectorAll('.app-tab'));
   function show(name) {
     _currentTab = name;
-    if (_pending[name]) { delete _pending[name]; savePending(); }
     tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     document.querySelectorAll('.app-panel').forEach(p => { p.hidden = (p.id !== 'panel-' + name); });
     if (name === 'more') mountFooter();
@@ -519,9 +543,14 @@ function wireTabs() {
   // A tapped banner opens the tab it is about (?tab=...), then cleans the address.
   try {
     const want = new URLSearchParams(location.search).get('tab');
-    if (want && TAB_NAMES.includes(want)) { show(want); history.replaceState(null, '', '/app.html'); }
+    if (want && TAB_NAMES.includes(want)) {
+      show(want); history.replaceState(null, '', '/app.html');
+      // The tapped banner was already removed, so count it here.
+      _pending[want] = (_pending[want] || 0) + 1;
+    }
   } catch (e) { /* stay on Home */ }
   renderDots();
+  document.addEventListener('click', onUnreadTap);
   absorbNotifications();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) absorbNotifications(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
@@ -984,4 +1013,5 @@ function renderActivity(rows, ids) {
       '<div class="app-item-sub">' + escapeHtml(fmtDate(t.created_at)) + '</div>' +
       '</div><div class="app-amt ' + cls + '">' + escapeHtml(sign + ' ' + fmtMarks(t.amount)) + '</div></div>';
   }).join('');
+  applyUnread();
 }
