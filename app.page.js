@@ -257,8 +257,6 @@ async function loadOfficers(d) {
         '<div class="app-item-main">' + escapeHtml(name) + '</div>' +
         '<div class="app-item-sub">' + escapeHtml(String(m.role || '').replace(/_/g, ' ') + ' · ' + (perms.join(', ') || 'no permissions')) + '</div>' +
         '</div>' +
-        (m.role !== 'founder' && m.user_id !== _user.id && slot.dataset.canRemove
-          ? '<button class="btn app-btn-out app-off-remove" type="button" data-user="' + escapeHtml(m.user_id) + '">Remove</button>' : '') +
         '</div>';
     }).join('');
   } catch (e) {
