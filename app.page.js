@@ -530,6 +530,39 @@ function onUnreadTap(ev) {
   savePending();
 }
 
+// Notifications waiting on the lock screen become small numbers on the tabs
+// they belong to; then the icon badge and the lock-screen copies are cleared.
+// Runs one at a time and remembers which notifications it already counted, so
+// opening the app twice (or the phone keeping a copy on the lock screen) never
+// counts the same one again. Does nothing where unsupported.
+const SEEN_KEY = 'mymcaSeenNotifs';
+let _absorbing = null;
+function absorbNotifications() {
+  if (!_absorbing) _absorbing = doAbsorb().finally(() => { _absorbing = null; });
+  return _absorbing;
+}
+async function doAbsorb() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        let seen = [];
+        try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]') || []; } catch (e) { seen = []; }
+        for (const n of await reg.getNotifications()) {
+          const id = String(n.timestamp) + '|' + String(n.body || '').slice(0, 40);
+          let tab = '';
+          try { tab = new URL(n.data && n.data.url, location.origin).searchParams.get('tab') || ''; } catch (e) { tab = ''; }
+          if (TAB_NAMES.includes(tab) && !seen.includes(id)) { _pending[tab] = (_pending[tab] || 0) + 1; seen.push(id); }
+          n.close();
+        }
+        try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-60))); } catch (e) { /* nicety */ }
+      }
+    }
+    if (navigator.clearAppBadge) await navigator.clearAppBadge();
+  } catch (e) { /* badges are a nicety */ }
+  savePending();
+}
+
 function wireTabs() {
   const tabs = Array.from(document.querySelectorAll('.app-tab'));
   function show(name) {
