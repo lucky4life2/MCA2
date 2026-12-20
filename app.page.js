@@ -194,7 +194,6 @@ async function loadCompanyInfo() {
         (d.shares_issued != null ? kv('Shares issued', fmtShares(d.shares_issued)) : '') +
         '<div class="app-sub-title">Officers</div>' +
         '<div class="app-officers" data-can-remove="' + (r.can_remove_officers ? '1' : '') + '"><div class="app-muted">Open to load…</div></div>' +
-        (r.can_add_officers ? addOfficerFormHtml(r) : '') +
         '</div></details>';
     }).join('');
     compEl.addEventListener('toggle', onCompanyToggle, true);
@@ -223,23 +222,6 @@ async function loadCompanyInfo() {
 // hand out to the ones they hold themselves; this UI mirrors that but is
 // never the check. Remove uses economy_remove_company_member; ranks are
 // owner > co-owner > manager > officer and you can only remove people below you.
-function addOfficerFormHtml(r) {
-  const boxes = OFFICER_FLAGS.map(([k, label]) => {
-    const has = !!r[k];
-    return '<label class="app-check' + (has ? '' : ' app-check-off') + '"><input type="checkbox" data-flag="' + k + '"' + (has ? '' : ' disabled') + '> ' + escapeHtml(label) + '</label>';
-  }).join('');
-  return '<div class="app-sub-title">Add an officer</div>' +
-    '<div class="app-add-officer">' +
-    '<div class="form-group"><label class="form-label">Username</label><input type="text" class="form-input app-off-username" placeholder="username" autocapitalize="none" autocomplete="off"></div>' +
-    '<div class="form-group"><label class="form-label">Role</label><select class="form-input app-off-role"><option value="officer">Officer</option><option value="manager">Manager</option><option value="co_owner">Co-owner</option></select></div>' +
-    '<div class="form-group"><label class="form-label">Permissions</label>' + boxes +
-    '<div class="form-hint">You can only give permissions you have yourself. They apply to this company only.</div></div>' +
-    '<div class="form-error app-off-err"></div><div class="form-success app-off-ok"></div>' +
-    '<div class="app-off-confirm" style="display:none;"></div>' +
-    '<button class="btn btn-primary app-off-add" type="button">Add officer</button>' +
-    '</div>';
-}
-
 async function onCompanyToggle(ev) {
   const d = ev.target;
   if (!d.classList || !d.classList.contains('app-biz') || !d.dataset.company || !d.open || d.dataset.loaded) return;

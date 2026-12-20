@@ -909,6 +909,12 @@ async function renderManageCompany(tickerRaw) {
     document.getElementById('btn-propose-dividend').addEventListener('click', function () { proposeDividend(c, !!can('can_pay_dividend')); });
   }
   if (can('can_add_officers') || can('can_remove_officers')) {
+    view._officers = officers || [];
+    document.querySelectorAll('[data-edit-officer]').forEach(function (b) {
+      b.addEventListener('click', function () { editOfficer(b.getAttribute('data-edit-officer')); });
+    });
+    const cancelEdit = document.getElementById('btn-cancel-edit');
+    if (cancelEdit) cancelEdit.addEventListener('click', resetOfficerForm);
     const addBtn = document.getElementById('btn-add-officer');
     if (addBtn) {
       addBtn.addEventListener('click', function () { addOfficer(c); });
@@ -1094,6 +1100,8 @@ function officerPanel(officers, canAdd, canRemove) {
               '<div class="econ-row-detail">' + escapeHtml(m.role) + ' · ' +
                 escapeHtml(perms.join(', ') || 'no permissions') + '</div>' +
             '</div>' +
+            (canAdd && m.role !== 'founder' && (!_session || m.user_id !== _session.user.id)
+              ? '<button class="btn" type="button" data-edit-officer="' + escapeHtml(m.user_id) + '">Edit</button> ' : '') +
             (canRemove && m.role !== 'founder' && (!_session || m.user_id !== _session.user.id)
               ? '<button class="btn" type="button" data-remove-officer="' + escapeHtml(m.user_id) + '">Remove</button>' : '') +
             '</div>';
@@ -1121,7 +1129,8 @@ function officerPanel(officers, canAdd, canRemove) {
         '</div>' +
         '<p class="econ-caveat">These permissions apply to this company only. An officer here has no access to any other company’s tools.</p>' +
         '<div class="form-error" id="off-err2"></div><div class="form-success" id="off-ok2"></div>' +
-        '<button class="btn btn-primary" id="btn-add-officer">Add officer</button>' +
+        '<button class="btn btn-primary" id="btn-add-officer">Add officer</button> ' +
+        '<button class="btn" id="btn-cancel-edit" type="button" style="display:none;">Cancel edit</button>' +
       '</div>' : '') +
     '</div></div>';
 }
@@ -1139,6 +1148,38 @@ function applyRolePreset() {
     box.parentElement.style.display = ok ? 'block' : 'none';
     box.checked = ok;
   });
+}
+
+function editOfficer(userId) {
+  const m = (view._officers || []).find(function (o) { return o.user_id === userId; });
+  const nameInput = document.getElementById('off-username');
+  if (!m || !nameInput) return;
+  const roleSel = document.getElementById('off-role');
+  roleSel.value = ['officer', 'manager', 'co_owner'].indexOf(m.role) !== -1 ? m.role : 'officer';
+  applyRolePreset();
+  OFFICER_PERMS.forEach(function (p) {
+    const box = document.getElementById('perm-' + p[0]);
+    if (!box) return;
+    box.checked = !!m[p[0]];
+    if (m[p[0]]) box.parentElement.style.display = 'block';
+  });
+  nameInput.value = nameOf(userId, '');
+  nameInput.readOnly = true;
+  nameInput.dataset.editUser = userId;
+  document.getElementById('btn-add-officer').textContent = 'Save changes';
+  document.getElementById('btn-cancel-edit').style.display = '';
+  nameInput.scrollIntoView({ block: 'center' });
+}
+
+function resetOfficerForm() {
+  const nameInput = document.getElementById('off-username');
+  if (!nameInput) return;
+  delete nameInput.dataset.editUser;
+  nameInput.readOnly = false;
+  nameInput.value = '';
+  document.getElementById('btn-add-officer').textContent = 'Add officer';
+  document.getElementById('btn-cancel-edit').style.display = 'none';
+  applyRolePreset();
 }
 
 async function removeOfficer(c, userId) {
@@ -1166,12 +1207,19 @@ async function addOfficer(c) {
   const username = document.getElementById('off-username').value.trim();
   if (!username) { showError(errEl, { message: 'Enter a username.' }); return; }
 
-  const { data: profile } = await supabase.from('public_profiles')
-    .select('id,username').ilike('username', likeEscape(username)).limit(1).maybeSingle();
-  // Exact-match guard on top of the escaping — granting officer powers to the
-  // wrong account is not something a wildcard should ever be able to cause.
-  if (!profile || String(profile.username || '').toLowerCase() !== username.toLowerCase()) {
-    showError(errEl, { message: 'No player called "' + username + '".' }); return;
+  const editUser = document.getElementById('off-username').dataset.editUser;
+  let profile;
+  if (editUser) {
+    profile = { id: editUser };
+  } else {
+    const { data: found } = await supabase.from('public_profiles')
+      .select('id,username').ilike('username', likeEscape(username)).limit(1).maybeSingle();
+    // Exact-match guard on top of the escaping — granting officer powers to the
+    // wrong account is not something a wildcard should ever be able to cause.
+    if (!found || String(found.username || '').toLowerCase() !== username.toLowerCase()) {
+      showError(errEl, { message: 'No player called "' + username + '".' }); return;
+    }
+    profile = found;
   }
 
   const { error } = await supabase.rpc('economy_add_company_member', {
@@ -1192,7 +1240,7 @@ async function addOfficer(c) {
     p_can_publish_reports: document.getElementById('perm-can_publish_reports').checked
   });
   if (error) { showError(errEl, error); return; }
-  showSuccess(okEl, 'Added ' + username + '.');
+  showSuccess(okEl, (editUser ? 'Saved ' : 'Added ') + username + '.');
   setTimeout(function () { renderManageCompany(encodeURIComponent(c.ticker)); }, 900);
 }
 
