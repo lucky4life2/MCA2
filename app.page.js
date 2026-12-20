@@ -484,48 +484,49 @@ function savePending() {
   applyUnread();
 }
 
-// What a waiting notification points at is darkened until you tap it:
+// What a waiting notification points at is darkened until you clear it:
 // Activity darkens the newest rows (one per waiting notification), Home darkens
-// the Shares I Own card. Tapping it clears it and takes 1 off the tab number.
+// the Shares I Own card. Each darkened row has a Clear button, and a bar at the
+// top of the tab has Clear all. Clearing takes the same amount off the tab number.
 function applyUnread() {
   const act = _pending.activity || 0;
-  document.querySelectorAll('#app-activity .app-item').forEach((r, i) => r.classList.toggle('app-unread', i < act));
+  let left = act;
+  document.querySelectorAll('#app-activity .app-item').forEach(r => {
+    const on = !r.classList.contains('app-cleared') && left > 0;
+    if (on) left--;
+    r.classList.toggle('app-unread', on);
+    const btn = r.querySelector('.app-clear');
+    if (on && !btn) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'app-clear'; b.textContent = 'Clear';
+      r.appendChild(b);
+    } else if (!on && btn) btn.remove();
+  });
   const shares = document.getElementById('app-shares');
   if (shares && shares.parentElement) shares.parentElement.classList.toggle('app-unread', (_pending.home || 0) > 0);
+  ['activity', 'home'].forEach(tab => {
+    const panel = document.getElementById('panel-' + tab);
+    if (!panel) return;
+    let bar = panel.querySelector('.app-unread-bar');
+    const n = _pending[tab] || 0;
+    if (!n) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'app-unread-bar';
+      bar.innerHTML = '<span></span><button type="button" class="app-clear app-clear-all" data-tab="' + tab + '">Clear all</button>';
+      panel.insertBefore(bar, panel.firstChild);
+    }
+    bar.firstChild.textContent = n + ' new';
+  });
 }
 function onUnreadTap(ev) {
-  const row = ev.target.closest && ev.target.closest('#app-activity .app-item.app-unread');
-  if (row) {
-    row.classList.remove('app-unread');
-    _pending.activity = Math.max(0, (_pending.activity || 0) - 1);
-    try { localStorage.setItem(PENDING_KEY, JSON.stringify(_pending)); } catch (e) { /* nicety */ }
-    renderDots();
-    return;
-  }
-  const card = ev.target.closest && ev.target.closest('.app-card.app-unread');
-  if (card && card.contains(document.getElementById('app-shares'))) {
-    delete _pending.home; savePending();
-  }
-}
-
-// Notifications waiting on the lock screen become small numbers on the tabs
-// they belong to (until that tab is viewed); then the icon badge and the
-// lock-screen copies are cleared. Does nothing where unsupported.
-async function absorbNotifications() {
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) {
-        for (const n of await reg.getNotifications()) {
-          let tab = '';
-          try { tab = new URL(n.data && n.data.url, location.origin).searchParams.get('tab') || ''; } catch (e) { tab = ''; }
-          if (TAB_NAMES.includes(tab)) _pending[tab] = (_pending[tab] || 0) + 1;
-          n.close();
-        }
-      }
-    }
-    if (navigator.clearAppBadge) await navigator.clearAppBadge();
-  } catch (e) { /* badges are a nicety */ }
+  const btn = ev.target.closest && ev.target.closest('.app-clear');
+  if (!btn) return;
+  if (btn.classList.contains('app-clear-all')) delete _pending[btn.dataset.tab];
+  else _pending.activity = Math.max(0, (_pending.activity || 0) - 1);
+  // Remember which row was cleared so the darkening stays on the others.
+  const row = btn.closest('.app-item');
+  if (row && !btn.classList.contains('app-clear-all')) row.classList.add('app-cleared');
   savePending();
 }
 
