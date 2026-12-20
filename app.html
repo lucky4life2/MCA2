@@ -58,8 +58,9 @@
     .app-tabs-inner { display: flex; width: 100%; max-width: 560px; }
     .app-tab { flex: 1; background: none; border: none; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--muted);
       padding: 10px 4px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 56px; }
-    .app-tab-ico { display: block; position: relative; }
-    .app-tab-dot { position: absolute; top: -5px; right: -9px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    .app-tab-ico { display: block; }
+    .app-tab { position: relative; }
+    .app-tab-dot { position: absolute; top: 6px; left: calc(50% + 4px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
       background: #d93025; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-sizing: border-box; }
     .app-tab[aria-selected="true"] { color: var(--blue); }
     .app-tab[aria-selected="true"] .app-tab-ico { transform: translateY(-1px); }
