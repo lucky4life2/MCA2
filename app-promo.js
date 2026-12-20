@@ -1,4 +1,3 @@
-// PAUSED until launch: no page loads this file right now. To bring the "Get MyMCA" prompts back, add <div data-app-promo="card"></div> (account.html, economy.html) and <div data-app-promo="banner"></div> (index.html) plus <script src="app-promo.js" defer></script> to those pages.
 // "Get MyMCA" prompts. Pages drop an empty <div data-app-promo="banner|card">
 // where the prompt belongs; this fills it in. It only shows on phones and
 // tablets that have not installed MyMCA (the Home Screen app), and links to
