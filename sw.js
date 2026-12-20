@@ -9,7 +9,7 @@
 //   - Network-first with a cache fallback, so visitors always get the
 //     latest shell when online, and something usable when offline.
 // Bump this on any change to the cached set so old caches get cleared out.
-const CACHE_NAME = 'mca-shell-v4';
+const CACHE_NAME = 'mca-shell-v5';
 
 const PRECACHE_URLS = [
   '/',
@@ -77,14 +77,21 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
   const title = String(data.title || 'MyMCA').slice(0, 120);
+  // Which part of the app a notification belongs to. The click opens that tab
+  // and the app shows a small number on it until it is viewed.
+  const TAB_BY_TITLE = { 'Marks received': 'activity', 'Order filled': 'activity', 'Dividend paid': 'home' };
+  let url = typeof data.url === 'string' ? data.url : '/app.html';
+  if (url === '/app.html' && TAB_BY_TITLE[title]) url = '/app.html?tab=' + TAB_BY_TITLE[title];
   event.waitUntil((async () => {
     await self.registration.showNotification(title, {
       body: String(data.body || '').slice(0, 240),
       icon: '/images/icons/icon-192.png',
       badge: '/images/icons/icon-192.png',
-      data: { url: typeof data.url === 'string' ? data.url : '/app.html' }
+      data: { url }
     });
     await syncBadge();
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    wins.forEach(w => w.postMessage({ type: 'mymca-push' }));
   })());
 });
 
