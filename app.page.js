@@ -488,6 +488,18 @@ function mountFooter() {
 // Same storage key and rules as the site toggle in nav.js: a saved choice
 // wins, otherwise the phone's setting decides. "Phone" clears the choice.
 // ── Notifications ────────────────────────────────────────────
+// Opening the app clears the red number on its icon and the notifications
+// that made it. Quietly does nothing where badges are not supported.
+async function clearBadge() {
+  try {
+    if (navigator.clearAppBadge) await navigator.clearAppBadge();
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) (await reg.getNotifications()).forEach(n => n.close());
+    }
+  } catch (e) { /* badges are a nicety */ }
+}
+
 // Web push. The server (push-notify) sends; this device signs up, and the
 // switches below are saved on this device's row. A phone only offers push
 // to an installed app, which is the only way this page runs.
@@ -596,7 +608,8 @@ async function wireNotifications() {
   });
 
   // Back from Settings: look again without needing a tap.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) paint().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { paint().catch(() => {}); clearBadge(); } });
+  clearBadge();
 
   await paint();
 }
