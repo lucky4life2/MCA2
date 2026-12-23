@@ -140,10 +140,21 @@ function renderFeaturedBanner(article) {
   banner.setAttribute('tabindex', '0');
   banner.setAttribute('aria-label', `Featured article: ${article.title || ''}`);
 
-  const openFeatured = () => {
+  const openFeatured = async () => {
     localStorage.setItem(storageKey, '1');
-    if (article.slug) location.href = `article.html?slug=${encodeURIComponent(article.slug)}`;
-    else openArticleModal(article);
+    if (article.slug) { location.href = `article.html?slug=${encodeURIComponent(article.slug)}`; return; }
+    // Banner-only pages fetch just title/date/slug (see init below), so a
+    // slug-less featured article loads its full row here, on the click
+    // that actually opens the modal, instead of on every page view.
+    if (article.body === undefined) {
+      try {
+        const { data } = await supabase.from('news_articles')
+          .select('id,title,slug,summary,body,category,author_name,published_at,image_url,status')
+          .eq('id', article.id).single();
+        if (data) article = data;
+      } catch { /* modal renders with what the banner already has */ }
+    }
+    openArticleModal(article);
   };
 
   banner.addEventListener('click', e => {
@@ -356,10 +367,16 @@ try {
   const { data: articles, error } = bannerOnly
     ? await supabase
         .from('news_articles')
-        .select('id,title,slug,summary,body,category,author_name,published_at,image_url,status')
+        // Title + date + slug is all the banner renders (id keys the
+        // dismissal, category feeds the featured lookup below). Selecting
+        // summary/body here shipped every featured article's full text to
+        // all 11 banner pages on every load; limit(1) because only the
+        // newest featured article is ever shown.
+        .select('id,title,slug,category,published_at')
         .eq('status', 'published')
         .ilike('category', 'featured')
         .order('published_at', { ascending: false })
+        .limit(1)
     : await supabase
         .from('news_articles')
         .select('id,title,slug,summary,body,category,author_name,published_at,image_url,status')

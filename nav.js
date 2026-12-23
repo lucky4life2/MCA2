@@ -41,30 +41,96 @@ document.addEventListener('submit', () => { _mcaInternalNav = true; }, true);
 let _configResolve;
 const _configReady = new Promise(r => { _configResolve = r; });
 
-(async function loadConfig() {
+// site_config and site_lock used to be two separate settings queries on
+// every page load (one here, one in the site-lock check below). They now
+// share a single fetch, kicked off immediately so it runs in parallel with
+// the system-lockdown check and neither gates first paint behind the other:
+//
+//   - site_lock is fetched fresh on every load and never cached, so a
+//     lockdown still takes effect on the very next page view.
+//   - site_config (social links, homepage stats) changes rarely, so it is
+//     cached in sessionStorage for 5 minutes. While that cache is fresh the
+//     shared fetch asks for site_lock only; once it expires, one combined
+//     query (key=in.(site_config,site_lock)) refreshes both. If the fetch
+//     fails, the stale cached config is used rather than the hardcoded
+//     defaults. Either way it is one settings request per page load, not two.
+const _SITE_CONFIG_CACHE_KEY = 'mca_site_config_cache';
+const _SITE_CONFIG_TTL_MS = 5 * 60 * 1000;
+
+function _readCachedSiteConfig() {
+  try {
+    const raw = sessionStorage.getItem(_SITE_CONFIG_CACHE_KEY);
+    if (!raw) return null;
+    const entry = JSON.parse(raw);
+    if (!entry || typeof entry.value !== 'string' || typeof entry.ts !== 'number') return null;
+    return entry;
+  } catch(e) { return null; }
+}
+
+function _applySiteConfig(rawValue) {
+  try { SITE_CONFIG = JSON.parse(rawValue); } catch(e) { return false; }
+  if (!SITE_CONFIG || typeof SITE_CONFIG !== 'object') { SITE_CONFIG = {}; return false; }
+  const withProtocol = (u) => u && !/^https?:\/\//i.test(u) ? 'https://' + u : u;
+  if (SITE_CONFIG.discord_url) DISCORD_URL = withProtocol(SITE_CONFIG.discord_url);
+  if (SITE_CONFIG.youtube_url) YOUTUBE_URL = withProtocol(SITE_CONFIG.youtube_url);
+  if (SITE_CONFIG.instagram_url) INSTAGRAM_URL = withProtocol(SITE_CONFIG.instagram_url);
+  if (SITE_CONFIG.twitter_url) TWITTER_URL = withProtocol(SITE_CONFIG.twitter_url);
+  if (SITE_CONFIG.email_us) EMAIL_US = SITE_CONFIG.email_us;
+  return true;
+}
+
+// Resolves to the site-lock row in the shape checkLock() below already
+// expects ({ ok, rows } / { ok: false, rows: null, error? }), and applies
+// site_config (cached or freshly fetched) before resolving _configReady.
+const _siteLockRowFetch = (async function loadSettings() {
   const SUPABASE_URL_CFG  = 'https://hjaywokvgdzhvsoygctc.supabase.co';
   const SUPABASE_ANON_CFG = 'sb_publishable_4lPs4a1t0cOdDRZ1VTpMpQ_fC2dHV_T';
+  const cached = _readCachedSiteConfig();
+  const cacheAge = cached ? Date.now() - cached.ts : Infinity;
+  // A cached value that no longer parses counts as expired, so the
+  // combined query below refreshes it instead of serving defaults
+  // until the TTL runs out.
+  const configFresh = !!(cached && cacheAge >= 0 && cacheAge < _SITE_CONFIG_TTL_MS
+    && _applySiteConfig(cached.value));
+  if (configFresh) {
+    // Config is already applied — do not make _configReady consumers
+    // (homepage stats, footer links) wait on the site-lock fetch.
+    window._siteConfig = SITE_CONFIG;
+    window.EMAIL_US = EMAIL_US;
+    _configResolve();
+  }
+
+  let lockResult;
   try {
+    const keys = configFresh ? 'key=eq.site_lock' : 'key=in.(site_config,site_lock)';
     const res = await fetch(
-      `${SUPABASE_URL_CFG}/rest/v1/settings?key=eq.site_config&select=value`,
-      { headers: { 'apikey': SUPABASE_ANON_CFG, 'Authorization': `Bearer ${SUPABASE_ANON_CFG}` }, signal: AbortSignal.timeout(15000) }
+      `${SUPABASE_URL_CFG}/rest/v1/settings?${keys}&select=key,value`,
+      { headers: { 'apikey': SUPABASE_ANON_CFG, 'Authorization': `Bearer ${SUPABASE_ANON_CFG}` }, signal: AbortSignal.timeout(6000) }
     );
-    if (res.ok) {
+    if (!res.ok) {
+      lockResult = { ok: false, rows: null };
+    } else {
       const rows = await res.json();
-      if (rows.length) {
-        try { SITE_CONFIG = JSON.parse(rows[0].value); } catch(e) {}
-        const withProtocol = (u) => u && !/^https?:\/\//i.test(u) ? 'https://' + u : u;
-        if (SITE_CONFIG.discord_url) DISCORD_URL = withProtocol(SITE_CONFIG.discord_url);
-        if (SITE_CONFIG.youtube_url) YOUTUBE_URL = withProtocol(SITE_CONFIG.youtube_url);
-        if (SITE_CONFIG.instagram_url) INSTAGRAM_URL = withProtocol(SITE_CONFIG.instagram_url);
-        if (SITE_CONFIG.twitter_url) TWITTER_URL = withProtocol(SITE_CONFIG.twitter_url);
-        if (SITE_CONFIG.email_us) EMAIL_US = SITE_CONFIG.email_us;
+      const byKey = {};
+      for (const row of rows || []) byKey[row.key] = row.value;
+      if (!configFresh && typeof byKey.site_config === 'string' && _applySiteConfig(byKey.site_config)) {
+        try {
+          sessionStorage.setItem(_SITE_CONFIG_CACHE_KEY, JSON.stringify({ ts: Date.now(), value: byKey.site_config }));
+        } catch(e) {}
       }
+      lockResult = { ok: true, rows: ('site_lock' in byKey) ? [{ value: byKey.site_lock }] : [] };
     }
-  } catch(e) {}
+  } catch(error) {
+    lockResult = { ok: false, rows: null, error };
+  }
+
+  // Fetch failed (or the row vanished) and the cache was stale: the stale
+  // config still beats the hardcoded defaults.
+  if (!configFresh && !Object.keys(SITE_CONFIG).length && cached) _applySiteConfig(cached.value);
   window._siteConfig = SITE_CONFIG;
   _configResolve();
   window.EMAIL_US = EMAIL_US;
+  return lockResult;
 })();
 window._configReady = _configReady;
 
@@ -301,26 +367,14 @@ const _systemLockdownCheck = (async function checkSystemLockdown() {
 const SUPABASE_URL    = 'https://hjaywokvgdzhvsoygctc.supabase.co';
 const SUPABASE_ANON   = 'sb_publishable_4lPs4a1t0cOdDRZ1VTpMpQ_fC2dHV_T';
 
-// Kicked off immediately, in parallel with _systemLockdownCheck above, rather
-// than only starting after that check resolves. The page stays
-// visibility:hidden until both are accounted for, so previously these two
-// Supabase round trips ran back-to-back (lockdown fetch, then this one),
-// doubling the time before first paint on every single page load. Firing
-// both requests at once and letting checkLock() await this pre-started
-// promise removes that stacked latency without changing which checks run or
-// what they decide.
-const _siteLockRowFetch = (async function fetchSiteLockRow() {
-  try {
-    const res = await _fetchWithTimeout(
-      `${SUPABASE_URL}/rest/v1/settings?key=eq.site_lock&select=value`,
-      { headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}` } }
-    );
-    if (!res.ok) return { ok: false, rows: null };
-    return { ok: true, rows: await res.json() };
-  } catch (error) {
-    return { ok: false, rows: null, error };
-  }
-})();
+// The site-lock row comes from _siteLockRowFetch, the shared settings
+// fetch kicked off at the top of this file (combined site_config +
+// site_lock query, site_lock always fresh). It starts immediately, in
+// parallel with _systemLockdownCheck above, rather than only after that
+// check resolves — the page stays visibility:hidden until both are
+// accounted for, so running them back-to-back would double the time
+// before first paint on every page load. checkLock() below just awaits
+// that pre-started promise.
 
 let _siteLocked = false;
 let _lockCheckResolve;
@@ -950,6 +1004,10 @@ async function initNavAuth(_authReadyResolve) {
     let canManageArchive = false;
     let canAccessTasks = false;
     let isPreviewing = false;
+    // undefined = not resolved yet (banner fetches it itself); null/object
+    // = resolved here and handed to initRolePreviewBanner so it does not
+    // repeat the getMyRolePreview round trip.
+    let preview;
 
     // Resolve role BEFORE the first render so other page scripts awaiting
     // _mcaAuthReady get the correct isAdmin status immediately, instead of
@@ -978,12 +1036,58 @@ async function initNavAuth(_authReadyResolve) {
         }
       }
 
-      const [{ data: roleData, error: roleError }, preview, canViewAdmin] = await Promise.all([
-        mod0.supabase.from('profiles').select('display_name, username, account_status, membership_status, membership_current_period_end').eq('id', user.id).single(),
-        mod0.getMyRolePreview().catch(() => null),
-        mod0.hasPermission('can_view_admin').catch(() => false),
-        mod0.hasPermission('can_bypass_membership').catch(() => false)
-      ]);
+      // Everything the nav renders — profile fields, the role preview, and
+      // the six staff permissions — in ONE bootstrap RPC
+      // (20261223_perf_bootstrap_rpc.sql). This replaces 11 round trips:
+      // profile + preview + can_view_admin + a discarded
+      // can_bypass_membership check, a second preview fetch for the banner,
+      // can_publish_news and can_manage_archive sequentially, then the
+      // three task permissions. Permissions still resolve server-side
+      // through user_has_permission(), so the AAL2 gate and preview
+      // substitution are unchanged.
+      let roleData = null;
+      let perms = null;
+      try {
+        const { data, error } = await mod0.supabase.rpc('get_nav_bootstrap');
+        if (!error && data && typeof data === 'object') {
+          roleData = data.profile || null;
+          preview = data.preview || null;
+          perms = data.permissions || {};
+        }
+      } catch(e) {}
+      if (!perms) {
+        // Fallback for before the migration is deployed (or if the RPC
+        // errors for any other reason): the old queries, minus the
+        // discarded check and the banner's duplicate preview fetch, and
+        // with the staff permissions in parallel instead of sequential.
+        // Staff checks keep their old 1s cap so a hung permission call
+        // cannot hold the nav (or _mcaAuthReady) hostage.
+        const staffPerm = (name) => Promise.race([
+          mod0.hasPermission(name).catch(() => false),
+          new Promise(r => setTimeout(() => r(false), 1000))
+        ]);
+        const [profileResult, previewResult, canViewAdmin, canPublish, canArchive,
+               canManageTasks, canTestTasks, canCheckOffTasks] = await Promise.all([
+          mod0.supabase.from('profiles').select('display_name, username, account_status, membership_status, membership_current_period_end').eq('id', user.id).single(),
+          mod0.getMyRolePreview().catch(() => null),
+          mod0.hasPermission('can_view_admin').catch(() => false),
+          staffPerm('can_publish_news'),
+          staffPerm('can_manage_archive'),
+          staffPerm('can_manage_tasks'),
+          staffPerm('can_test_tasks'),
+          staffPerm('can_check_off_tasks')
+        ]);
+        roleData = profileResult?.data || null;
+        preview = previewResult || null;
+        perms = {
+          can_view_admin: canViewAdmin,
+          can_publish_news: canPublish,
+          can_manage_archive: canArchive,
+          can_manage_tasks: canManageTasks,
+          can_test_tasks: canTestTasks,
+          can_check_off_tasks: canCheckOffTasks
+        };
+      }
       if (roleData) {
         label = roleData.display_name || roleData.username || label;
       }
@@ -1017,11 +1121,18 @@ async function initNavAuth(_authReadyResolve) {
       // profiles.role goes stale the moment a role is granted from the
       // admin panel and never reflects who's actually an admin/owner,
       // which was hiding the Admin/Tasks links after a fresh grant.
-      // hasPermission('can_view_admin') is preview-aware (it checks
+      // user_has_permission('can_view_admin') is preview-aware (it checks
       // role_previews before the user's real roles), so this is also
       // correct while a "view as" preview is active.
-      isAdmin = !!canViewAdmin;
+      isAdmin = !!perms.can_view_admin;
       isPreviewing = !!preview;
+      canPublishNews = !!perms.can_publish_news;
+      canManageArchive = !!perms.can_manage_archive;
+      canAccessTasks = !!(perms.can_manage_tasks || perms.can_test_tasks || perms.can_check_off_tasks);
+      // While previewing a role, the staff flags above already came from
+      // the preview-aware permission checks — don't let a real
+      // admin/owner's actual role override them back to true.
+      if (isAdmin && !isPreviewing) { canPublishNews = true; canManageArchive = true; canAccessTasks = true; }
     } catch(e) {}
 
     // trackPresence({ name: label }); // disabled — see commented block above
@@ -1090,43 +1201,12 @@ async function initNavAuth(_authReadyResolve) {
       });
     }
 
-    render(); // show nav immediately
+    render(); // one render, with the full staff state already resolved
 
     watchMyRoleChanges(user.id);
-    initRolePreviewBanner(); // fire-and-forget; shows/hides the "Previewing as" bar
+    initRolePreviewBanner(preview); // fire-and-forget; shows/hides the "Previewing as" bar
     claimSignupClub(); // fire-and-forget; sends the club picked on login.html's signup form
 
-    try {
-      const mod = await import('./supabase.js');
-      try {
-        const permResult = await Promise.race([
-          mod.supabase.rpc('user_has_permission', { perm: 'can_publish_news' }),
-          new Promise(r => setTimeout(() => r({ data: null }), 1000))
-        ]);
-        if (permResult?.data) canPublishNews = true;
-      } catch(e) {}
-      try {
-        const archiveResult = await Promise.race([
-          mod.supabase.rpc('user_has_permission', { perm: 'can_manage_archive' }),
-          new Promise(r => setTimeout(() => r({ data: null }), 1000))
-        ]);
-        if (archiveResult?.data) canManageArchive = true;
-      } catch(e) {}
-      try {
-        const [manageResult, testResult, checkoffResult] = await Promise.all([
-          Promise.race([mod.supabase.rpc('user_has_permission', { perm: 'can_manage_tasks' }), new Promise(r => setTimeout(() => r({ data: null }), 1000))]),
-          Promise.race([mod.supabase.rpc('user_has_permission', { perm: 'can_test_tasks' }), new Promise(r => setTimeout(() => r({ data: null }), 1000))]),
-          Promise.race([mod.supabase.rpc('user_has_permission', { perm: 'can_check_off_tasks' }), new Promise(r => setTimeout(() => r({ data: null }), 1000))]),
-        ]);
-        if (manageResult?.data || testResult?.data || checkoffResult?.data) canAccessTasks = true;
-      } catch(e) {}
-      // While previewing a role, canPublishNews/canManageArchive/canAccessTasks
-      // above already came from the preview-aware user_has_permission RPC —
-      // don't let a real admin/owner's actual role override them back to true.
-      if (isAdmin && !isPreviewing) { canPublishNews = true; canManageArchive = true; canAccessTasks = true; }
-    } catch(e) {}
-
-    render(); // re-render with full data (name, admin link, etc.)
     return { isAdmin, canPublishNews, canManageArchive, canAccessTasks };
   }
 
@@ -1269,12 +1349,18 @@ async function claimSignupClub() {
 // visible everywhere the simulated permissions actually change what
 // loads — not just in the admin panel where it was started.
 let _rolePreviewChecked = false;
-async function initRolePreviewBanner() {
+// setSignedIn passes the preview it already resolved (null = none), so
+// this does not repeat the getMyRolePreview round trip. Only when the
+// caller could not resolve it (undefined — e.g. its bootstrap and
+// fallback both failed) does the banner fetch it itself.
+async function initRolePreviewBanner(resolvedPreview) {
   if (_rolePreviewChecked) return; // one check per page load is enough
   _rolePreviewChecked = true;
   try {
     const mod = await import('./supabase.js');
-    const preview = await mod.getMyRolePreview();
+    const preview = resolvedPreview === undefined
+      ? await mod.getMyRolePreview()
+      : resolvedPreview;
     if (preview) renderRolePreviewBanner(preview, mod);
   } catch(e) {}
 }

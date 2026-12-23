@@ -39,107 +39,130 @@
 /app.webmanifest
   Cache-Control: no-cache
 
-# Images, the vendor QR library, style.css and nav.js are not content-hashed
-# (same filename across deploys), so nothing here is marked immutable —
-# each rule instead caches for a bounded window and revalidates after that,
-# so a deploy is never stale for longer than the window and a normal
-# multi-page visit within it reuses the cached copy instead of re-fetching
+# Images, the vendor QR library, fonts, style.css and the JS files are not
+# content-hashed (same filename across deploys), so nothing here is marked
+# immutable — each rule instead caches for a bounded window, then serves
+# stale-while-revalidate: the cached copy renders instantly while the
+# browser refreshes it in the background, so a deploy shows up on the next
+# load after the window instead of blocking a page on revalidation, and a
+# normal multi-page visit reuses the cached copy instead of re-fetching
 # the same shared files on every page.
 /images/*
-  Cache-Control: public, max-age=86400, must-revalidate
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /vendor/*
-  Cache-Control: public, max-age=604800, must-revalidate
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
 
 /style.css
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /nav.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /supabase.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /news.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /slideshow.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /early-hide.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /member-gate.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /economy.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /nations.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /archive.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /server-status.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /account.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /admin.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /archive-publish.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /article.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /congress.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /court.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /economy.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /app.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /help.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /index.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /leadership.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /login.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /news-publish.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /parental-consent.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /server.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /shop.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /stocks.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /tasks.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /unsubscribe.page.js
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/app-promo.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/elections-test.page.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/history.page.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/onboarding.page.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/script.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/search.page.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 # ── Strict tier: no 'unsafe-inline' for scripts ──────────────────────────
 # The /* policy above is now the same strict policy; these per-page blocks
