@@ -583,14 +583,20 @@ window._saveStagedRoles = async (userId) => {
 
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
   try {
-    for (const roleId of toAdd) {
-      const { error } = await supabase.rpc('assign_role_to_user', { p_user_id: userId, p_role_id: roleId });
-      if (error) throw error;
-    }
-    for (const roleId of toRemove) {
-      const { error } = await supabase.rpc('revoke_role_from_user', { p_user_id: userId, p_role_id: roleId });
-      if (error) throw error;
-    }
+    // Adds and revokes are independent per role (each RPC re-checks the
+    // caller's permissions server-side), so run each phase in parallel
+    // instead of one serial round-trip per role. Phase order is kept
+    // (adds before revokes) and the first error still surfaces in the
+    // popup; as with the serial version, changes before a failure stay
+    // applied and re-saving is safe (assign/revoke are idempotent).
+    const addResults = await Promise.all(toAdd.map(roleId =>
+      supabase.rpc('assign_role_to_user', { p_user_id: userId, p_role_id: roleId })));
+    const addError = addResults.find(r => r.error)?.error;
+    if (addError) throw addError;
+    const removeResults = await Promise.all(toRemove.map(roleId =>
+      supabase.rpc('revoke_role_from_user', { p_user_id: userId, p_role_id: roleId })));
+    const removeError = removeResults.find(r => r.error)?.error;
+    if (removeError) throw removeError;
     closeRolePopup();
     await loadAll();
   } catch (e) {

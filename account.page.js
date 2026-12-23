@@ -2363,8 +2363,19 @@ async function loadMyMessages() {
   renderMyMessages();
 
   const unreadThreadIds = data.filter(m => (_myItems[m.id] || []).some(it => it.sender_type === 'admin' && !it.read_by_user)).map(m => m.id);
-  for (const id of unreadThreadIds) {
-    await supabase.rpc('mark_thread_read_by_user', { p_thread_id: id });
+  if (unreadThreadIds.length) {
+    // One batch RPC instead of one serial round-trip per unread thread
+    // (mark_threads_read_by_user, migration 20261223_perf_indexes.sql).
+    // Until that migration is applied the RPC does not exist, so fall
+    // back to the per-thread RPC with capped parallelism. Marking read
+    // is best-effort either way: the list already rendered above.
+    const { error: batchError } = await supabase.rpc('mark_threads_read_by_user', { p_thread_ids: unreadThreadIds });
+    if (batchError) {
+      const queue = [...unreadThreadIds];
+      await Promise.all(Array.from({ length: Math.min(5, queue.length) }, async () => {
+        while (queue.length) await supabase.rpc('mark_thread_read_by_user', { p_thread_id: queue.shift() });
+      }));
+    }
   }
 }
 

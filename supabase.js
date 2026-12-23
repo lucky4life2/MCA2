@@ -646,6 +646,38 @@ export async function signedUrlForPublished(bucket, storedUrl, { status, isAutho
 }
 
 /**
+ * Batch form of signedUrlForPublished: one createSignedUrls request for
+ * many stored values instead of one createSignedUrl per object. Returns a
+ * Map keyed by the stored value as passed in, with the same semantics per
+ * entry (null when it must not be shown or minting failed, external values
+ * passed through). Duplicate stored values / paths are minted once.
+ */
+export async function signedUrlsForPublished(bucket, storedUrls, { status, isAuthorOrApprover } = {}) {
+  const out = new Map();
+  const paths = new Set();
+  const pathByStored = new Map();
+  for (const storedUrl of storedUrls || []) {
+    if (out.has(storedUrl)) continue;
+    if (!storedUrl || (status !== 'published' && !isAuthorOrApprover)) { out.set(storedUrl, null); continue; }
+    const parsed = parseStoredStorageValue(bucket, storedUrl);
+    if (parsed.kind === 'empty') { out.set(storedUrl, null); continue; }
+    if (parsed.kind === 'external') { out.set(storedUrl, String(storedUrl).trim()); continue; }
+    pathByStored.set(storedUrl, parsed.path);
+    paths.add(parsed.path);
+  }
+  if (paths.size) {
+    const { data, error } = await withTimeout(
+      supabase.storage.from(bucket).createSignedUrls([...paths], SIGNED_URL_TTL_SECONDS),
+      8000
+    ).catch(err => ({ data: null, error: err }));
+    if (error) console.error(`signedUrlsForPublished(${bucket}) error:`, error?.message || 'no signed URLs returned');
+    const byPath = new Map((data || []).map(r => [r.path, r.error ? null : (r.signedUrl || null)]));
+    for (const [storedUrl, path] of pathByStored) out.set(storedUrl, byPath.get(path) ?? null);
+  }
+  return out;
+}
+
+/**
  * Rewrites markdown image URLs that point at objects in a private bucket
  * to render-time signed URLs (see signedUrlForPublished). News body
  * markdown embeds inline photos as `![alt](<stored path or URL>)`, and
@@ -664,10 +696,7 @@ export async function resolvePrivateBucketImagesInMarkdown(bucket, md, opts = {}
   for (const m of md.matchAll(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) urls.add(m[1]);
   for (const m of md.matchAll(/^\[[^\]]+\]:[ \t]*([^\s]+)/gm)) urls.add(m[1]);
   if (!urls.size) return md;
-  const resolved = new Map();
-  await Promise.all([...urls].map(async (u) => {
-    if (!resolved.has(u)) resolved.set(u, await signedUrlForPublished(bucket, u, opts));
-  }));
+  const resolved = await signedUrlsForPublished(bucket, [...urls], opts);
   let out = md.replace(/!\[([^\]]*)\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (m, alt, url, title) => {
     const next = resolved.get(url);
     return next ? `![${alt}](${next}${title})` : m;
