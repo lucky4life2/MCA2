@@ -42,6 +42,9 @@ Stripe is connected; see below.
    - `customer.subscription.deleted`
    - `invoice.payment_succeeded`
    - `invoice.payment_failed`
+   - `charge.refunded`
+   - `charge.dispute.created`
+   - `charge.dispute.closed`
 
    `STRIPE_WEBHOOK_SECRET` is the signing secret Stripe shows for that
    endpoint. Without the webhook, payments succeed and nothing on the site

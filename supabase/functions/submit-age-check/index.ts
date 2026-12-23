@@ -108,8 +108,18 @@ Deno.serve(async (req: Request) => {
     if (!parentEmail || parentEmail.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail)) {
       return json({ error: 'Please enter a valid parent or guardian email address.' }, 400);
     }
-    // A child can't approve their own account by naming their own address.
-    if (profile.email && parentEmail === String(profile.email).toLowerCase()) {
+    // A child can't approve their own account by naming their own
+    // address — including plus-tagged or dotted variants of it, which
+    // deliver to the same inbox (child+parent@gmail.com).
+    const canonical = (e: string) => {
+      const [local, domain] = e.trim().toLowerCase().split('@');
+      if (!local || !domain) return e.trim().toLowerCase();
+      let l = local.split('+')[0];
+      let d = domain;
+      if (d === 'gmail.com' || d === 'googlemail.com') { l = l.replace(/\./g, ''); d = 'gmail.com'; }
+      return `${l}@${d}`;
+    };
+    if (profile.email && canonical(parentEmail) === canonical(String(profile.email))) {
       return json({ error: "Please enter your parent or guardian's email address, not your own." }, 400);
     }
     if (!RESEND_API_KEY) return json({ error: 'Email delivery not configured.' }, 500);

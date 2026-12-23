@@ -84,7 +84,15 @@
 
       const { data, error } = await supabase.rpc('get_my_membership_state');
       const s = Array.isArray(data) ? data[0] : data;
-      if (error || !s) return allow(); // lookup failed: RLS still protects the data
+      if (error || !s) {
+        // Fail closed on hard-gated pages: a forced RPC failure must
+        // not become a silent bypass if any table/RPC behind the page
+        // misses its server-side check. View-only pages stay open.
+        if (viewOnly) return allow();
+        return block(panel('Could not verify membership',
+          'We could not check your membership just now. Reload the page to try again.',
+          [['Reload', page, true]]));
+      }
 
       // Account status is checked BEFORE the staff bypass (VER-M6): a
       // frozen, terminated, or deactivated account stays blocked even if
