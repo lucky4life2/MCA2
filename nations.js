@@ -51,7 +51,7 @@ function renderGrid(nations) {
     const flagFile = safeFlagFile(n.flag);
     const flagHtml = `<div class="nation-flag-box">${
       flagFile
-        ? `<img src="images/flags/${encodeURIComponent(flagFile)}" alt="${esc(n.name)} flag" data-flag="class">`
+        ? `<img src="images/flags/${encodeURIComponent(flagFile)}" alt="${esc(n.name)} flag" data-flag="class" loading="lazy" decoding="async">`
         : `<span class="flag-placeholder">No flag</span>`
     }</div>`;
     return `
@@ -145,7 +145,7 @@ function openNationDetail(i) {
 
   const detailFlagFile = safeFlagFile(n.flag);
   const flagHtml = detailFlagFile
-    ? `<img src="images/flags/${encodeURIComponent(detailFlagFile)}" alt="${esc(n.name)} flag" data-flag="detail">`
+    ? `<img src="images/flags/${encodeURIComponent(detailFlagFile)}" alt="${esc(n.name)} flag" data-flag="detail" loading="lazy" decoding="async">`
     : '';
 
   const tableRows = [...coreFields, ...extraFields.map(f => [f.key, f.value])]

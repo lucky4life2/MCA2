@@ -1780,7 +1780,7 @@ async function loadAdminProducts() {
   list.innerHTML = _products.map(p => `
     <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);gap:12px;">
       <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-        ${p.image_url ? `<img src="${escapeHtml(safeUrl(p.image_url))}" alt="${escapeHtml(p.name)}" style="width:40px;height:40px;object-fit:cover;border-radius:4px;flex-shrink:0;">` : `<div style="width:40px;height:40px;background:var(--bg);border:1px solid var(--border);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px;">📦</div>`}
+        ${p.image_url ? `<img src="${escapeHtml(safeUrl(p.image_url))}" alt="${escapeHtml(p.name)}" width="40" height="40" loading="lazy" decoding="async" style="width:40px;height:40px;object-fit:cover;border-radius:4px;flex-shrink:0;">` : `<div style="width:40px;height:40px;background:var(--bg);border:1px solid var(--border);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px;">📦</div>`}
         <div><div style="font-weight:600;font-size:14px;color:var(--black);">${escapeHtml(p.name)}</div>
         <div style="font-size:12px;color:var(--muted);">$${Number(p.price).toFixed(2)} · ${p.product_type === 'subscription' ? '<span style="color:#7c5cbf">Subscription</span>' : p.inventory + ' in stock'} · <span style="color:${p.active?'#2d7d2f':'#c0392b'}">${p.active?'Active':'Inactive'}</span></div></div>
       </div>
@@ -1903,7 +1903,7 @@ function pmRenderImages() {
   const meter = document.getElementById('pm-image-size-meter');
   grid.innerHTML = _pmImages.map((img, i) => `
     <div style="position:relative;width:72px;height:72px;">
-      <img src="${img.previewUrl || img.url}" alt="Product image preview" style="width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
+      <img src="${img.previewUrl || img.url}" alt="Product image preview" width="72" height="72" loading="lazy" decoding="async" style="width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--border);">
       <button type="button" data-action="pm-remove-image" data-index="${i}" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#c0392b;color:#fff;border:none;cursor:pointer;font-size:11px;line-height:1;">✕</button>
       ${i === 0 ? `<div style="position:absolute;bottom:2px;left:2px;background:rgba(10,15,30,.65);color:#fff;font-size:9px;padding:1px 5px;border-radius:3px;">Main</div>` : ''}
     </div>`).join('');
@@ -2748,7 +2748,7 @@ function renderFilePreview(fileInput, previewEl) {
   previewEl.innerHTML = '';
   [...(fileInput.files || [])].forEach(f => {
     const url = URL.createObjectURL(f);
-    previewEl.insertAdjacentHTML('beforeend', `<img src="${escapeHtml(safeUrl(url))}" alt="${escapeHtml(f.name)}" style="width:56px;height:56px;object-fit:cover;border-radius:5px;border:1px solid var(--border);">`);
+    previewEl.insertAdjacentHTML('beforeend', `<img src="${escapeHtml(safeUrl(url))}" alt="${escapeHtml(f.name)}" width="56" height="56" decoding="async" style="width:56px;height:56px;object-fit:cover;border-radius:5px;border:1px solid var(--border);">`);
   });
 }
 document.getElementById('messages-inbox').addEventListener('change', (e) => {

@@ -53,7 +53,7 @@ function renderMarkdown(md) {
     // the reference forms: `![alt][ref]` before `[text][ref]`.
     .replace(/!\[([^\]]*)\]\[([^\]]+)\]/g, (m, alt, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
-      return u ? `<img src="${u}" alt="${alt}" style="max-width:100%;border-radius:4px;">` : alt;
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async" style="max-width:100%;border-radius:4px;">` : alt;
     })
     .replace(/\[([^\]]+)\]\[([^\]]+)\]/g, (m, text, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
@@ -61,7 +61,7 @@ function renderMarkdown(md) {
     })
     .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
       const u = safeUrl(url);
-      return u ? `<img src="${u}" alt="${alt}" style="max-width:100%;border-radius:4px;">` : '';
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async" style="max-width:100%;border-radius:4px;">` : '';
     })
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url) => {
       const u = safeUrl(url);

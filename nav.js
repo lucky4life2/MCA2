@@ -141,7 +141,7 @@ const NAV_HTML = () => {
   return `
 <nav>
   <a class="nav-logo" href="index.html">
-    <img src="${wideLogo}" width="500" height="198" alt="Minecraft Club of America" class="nav-logo-img" id="nav-logo-img">
+    <img src="${wideLogo}" width="500" height="198" alt="Minecraft Club of America" class="nav-logo-img" id="nav-logo-img" decoding="async">
   </a>
   <ul class="nav-links" id="nav-links">
     <li><a href="index.html"      data-page="index">Home</a></li>
@@ -202,7 +202,7 @@ const FOOTER_HTML = () => {
 
     <div class="footer-brand">
       <div class="footer-logo">
-        <img src="${squareLogo}" width="500" height="500" alt="Minecraft Club of America" class="footer-logo-img" id="footer-logo-img">
+        <img src="${squareLogo}" width="500" height="500" alt="Minecraft Club of America" class="footer-logo-img" id="footer-logo-img" loading="lazy" decoding="async">
         <span class="footer-logo-text">Minecraft Club of America</span>
       </div>
       <p class="footer-tagline">Trade · Build · Govern · Create</p>
@@ -492,7 +492,7 @@ const _lockCheckDone = new Promise(r => { _lockCheckResolve = r; });
       document.documentElement.style.visibility = '';
       document.body.innerHTML = `
         <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a0f1e;font-family:'Open Sans',sans-serif;padding:2rem;text-align:center;">
-          <img src="images/logo.png" alt="MCA" style="width:72px;height:72px;border-radius:12px;margin-bottom:1.5rem;">
+          <img src="images/logo.png" alt="MCA" width="72" height="72" decoding="async" style="width:72px;height:72px;border-radius:12px;margin-bottom:1.5rem;">
           <h1 style="color:#fff;font-size:1.6rem;font-weight:700;margin:0 0 0.5rem;">Site Temporarily Unavailable</h1>
           <p style="color:#94a3b8;font-size:0.95rem;max-width:420px;line-height:1.6;margin:0 0 1.5rem;">
             We're unable to load the site right now because Supabase — the service we use for our database — appears to be unreachable. This is likely due to an ongoing outage.
@@ -522,7 +522,7 @@ function showLockScreen(cfg) {
       padding:2rem;
       text-align:center;
     ">
-      <img src="/images/logo-light.png" alt="MCA Logo" id="lock-logo-img" style="width:72px;height:72px;object-fit:contain;margin-bottom:1.5rem;">
+      <img src="/images/logo-light.png" alt="MCA Logo" id="lock-logo-img" width="72" height="72" decoding="async" style="width:72px;height:72px;object-fit:contain;margin-bottom:1.5rem;">
       <div id="lock-eyebrow" style="
         font-size:11px;
         font-weight:700;
@@ -1332,15 +1332,23 @@ async function initNavAuth(_authReadyResolve) {
 // login.html stores the choice before any signup path (email or OAuth
 // redirect). It's kept until the request succeeds, since an OAuth account
 // can't join until it finishes the age check on account.html.
+let _claimSignupClubInFlight = false;
 async function claimSignupClub() {
+  // setSignedIn can run more than once per page load (INITIAL_SESSION,
+  // then SIGNED_IN / token refresh); without this guard each run fired
+  // its own club_request_join RPC for the same signup pick.
+  if (_claimSignupClubInFlight) return;
   let clubId;
   try { clubId = sessionStorage.getItem('mca_signup_club'); } catch(e) { return; }
   if (!clubId) return;
+  _claimSignupClubInFlight = true;
   try {
     const { supabase } = await import('./supabase.js');
     const { error } = await supabase.rpc('club_request_join', { p_club_id: clubId });
     if (!error) sessionStorage.removeItem('mca_signup_club');
-  } catch(e) {}
+  } catch(e) {} finally {
+    _claimSignupClubInFlight = false;
+  }
 }
 
 // ── "Previewing as: <role>" banner ────────────────────────────────

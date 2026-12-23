@@ -13,6 +13,11 @@ let _calendarEvents = [], _congressMembers = [], _notifications = [], _pendingCe
 let _motionTypes = [];
 let _calendarAllEvents = [];
 let _currentMeasure = null;
+// Live state of the vote block currently in the modal, so casting a vote
+// can update the buttons/tally in place instead of refetching the whole
+// measure (7 queries in openMeasure + my-vote + tally = up to 9).
+let _voteState = null; // { rcId, myVote, allowChanges, counts, totalCast, totalEligible, quorumMet, hasTally }
+let _voteBusy = false;
 let _archiveFiltered = [];
 const POSITIONS = ['support', 'oppose', 'neutral', 'question', 'sponsor_statement', 'committee_report'];
 
@@ -965,29 +970,69 @@ async function renderVoteBlock(rollCall, measure) {
   const options = Array.isArray(rollCall.vote_options) ? rollCall.vote_options : JSON.parse(rollCall.vote_options || '[]');
 
   let tallyHtml = '';
+  _voteState = {
+    rcId: rollCall.id, myVote,
+    allowChanges: !!rollCall.allow_vote_changes,
+    counts: {}, totalCast: 0, totalEligible: 0, quorumMet: false, hasTally: false,
+  };
   if (rollCall.visibility === 'live' && ['open','closed','certified'].includes(rollCall.status)) {
     const { data: tally } = await supabase.rpc('congress_roll_call_tally', { p_roll_call_id: rollCall.id });
     if (tally && tally.length) {
+      _voteState.hasTally = true;
+      tally.forEach(t => { _voteState.counts[t.choice] = t.vote_count; });
+      _voteState.totalCast = tally[0].total_cast;
+      _voteState.totalEligible = tally[0].total_eligible;
+      _voteState.quorumMet = !!tally[0].quorum_met;
       tallyHtml = `<div class="cg-tally">${tally.map(t => `
-        <div class="cg-tally-cell"><div class="n">${t.vote_count}</div><div class="l">${esc(t.choice)}</div></div>
+        <div class="cg-tally-cell"><div class="n" data-tally-choice="${esc(t.choice)}">${t.vote_count}</div><div class="l">${esc(t.choice)}</div></div>
       `).join('')}</div>
-      <div class="cg-vote-status">Cast: ${tally[0].total_cast} / Eligible: ${tally[0].total_eligible} · Quorum ${tally[0].quorum_met ? 'met' : 'not met'}</div>`;
+      <div class="cg-vote-status" id="cg-vote-cast-line">Cast: ${tally[0].total_cast} / Eligible: ${tally[0].total_eligible} · Quorum ${tally[0].quorum_met ? 'met' : 'not met'}</div>`;
     }
   }
 
   const canVote = rollCall.status === 'open' && _access.chambers.has(measure.chamber_id);
+  // A recorded vote that may not be changed locks the buttons: clicking
+  // used to fire an RPC that the server rejected.
+  const voteLocked = !!myVote && !rollCall.allow_vote_changes;
   return `
     <div class="cg-section-label">Roll Call — ${esc(rollCall.question)}</div>
     <div style="font-size:12px;color:var(--muted);">Status: ${esc(rollCall.status)} · Visibility: ${esc(rollCall.visibility)}</div>
     ${canVote ? `
       <div class="cg-vote-options">
-        ${options.map(o => `<button class="btn ${myVote === o ? 'btn-primary' : 'btn-outline'}" data-vote="${esc(o)}">${esc(o)}</button>`).join('')}
+        ${options.map(o => `<button class="btn ${myVote === o ? 'btn-primary' : 'btn-outline'}" data-vote="${esc(o)}"${voteLocked ? ' disabled' : ''}>${esc(o)}</button>`).join('')}
       </div>
-      <div class="cg-vote-status">${myVote ? `Your recorded vote: <strong>${esc(myVote)}</strong>${rollCall.allow_vote_changes ? ' (you may change it while voting is open)' : ''}` : 'You have not voted yet.'}</div>
+      <div class="cg-vote-status" id="cg-my-vote-status">${myVote ? `Your recorded vote: <strong>${esc(myVote)}</strong>${rollCall.allow_vote_changes ? ' (you may change it while voting is open)' : ''}` : 'You have not voted yet.'}</div>
     ` : rollCall.status === 'open' ? `<div class="cg-vote-status">You are not an eligible voter for this chamber.</div>` : ''}
     ${tallyHtml}
     <div id="cg-vote-rc-id" data-id="${rollCall.id}"></div>
   `;
+}
+
+// Repaint the vote block from _voteState — no queries. Used for the
+// optimistic update, its rollback, and the background tally reconcile.
+function paintVoteState() {
+  if (!_voteState) return;
+  const locked = _voteBusy || (!!_voteState.myVote && !_voteState.allowChanges);
+  document.querySelectorAll('button[data-vote]').forEach(btn => {
+    const mine = btn.dataset.vote === _voteState.myVote;
+    btn.classList.toggle('btn-primary', mine);
+    btn.classList.toggle('btn-outline', !mine);
+    btn.disabled = locked;
+    btn.setAttribute('aria-busy', _voteBusy ? 'true' : 'false');
+  });
+  const statusEl = document.getElementById('cg-my-vote-status');
+  if (statusEl) {
+    statusEl.innerHTML = _voteState.myVote
+      ? `Your recorded vote: <strong>${esc(_voteState.myVote)}</strong>${_voteState.allowChanges ? ' (you may change it while voting is open)' : ''}`
+      : 'You have not voted yet.';
+  }
+  if (_voteState.hasTally) {
+    document.querySelectorAll('[data-tally-choice]').forEach(el => {
+      el.textContent = _voteState.counts[el.dataset.tallyChoice] ?? 0;
+    });
+    const castEl = document.getElementById('cg-vote-cast-line');
+    if (castEl) castEl.textContent = `Cast: ${_voteState.totalCast} / Eligible: ${_voteState.totalEligible} · Quorum ${_voteState.quorumMet ? 'met' : 'not met'}`;
+  }
 }
 
 function showModalError(msg) {
@@ -998,12 +1043,50 @@ function showModalError(msg) {
 
 document.getElementById('cg-modal-body').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-vote]');
-  if (!btn) return;
+  if (!btn || _voteBusy) return; // busy guard: a double-click must not fire two RPCs
   const rcId = document.getElementById('cg-vote-rc-id')?.dataset.id;
-  if (!rcId) return;
-  const { error } = await supabase.rpc('congress_cast_vote', { p_roll_call_id: rcId, p_choice: btn.dataset.vote });
-  if (error) showModalError(error.message);
-  else openMeasure(_currentMeasure.id);
+  if (!rcId || !_voteState || _voteState.rcId !== rcId) return;
+  const choice = btn.dataset.vote;
+  if (choice === _voteState.myVote) return; // already recorded — nothing to send
+  if (_voteState.myVote && !_voteState.allowChanges) return;
+
+  // Optimistic update with a snapshot for rollback. Casting used to call
+  // openMeasure(), refetching 7 measure queries + my vote (+ tally); now
+  // the block repaints locally and only the tally is reconciled in the
+  // background (1 query, and only when a live tally is on screen).
+  const prev = { ..._voteState, counts: { ..._voteState.counts } };
+  if (prev.myVote && _voteState.hasTally) {
+    _voteState.counts[prev.myVote] = Math.max(0, (_voteState.counts[prev.myVote] || 0) - 1);
+  }
+  if (_voteState.hasTally) {
+    _voteState.counts[choice] = (_voteState.counts[choice] || 0) + 1;
+    if (!prev.myVote) _voteState.totalCast += 1;
+  }
+  _voteState.myVote = choice;
+  _voteBusy = true;
+  paintVoteState();
+
+  const { error } = await supabase.rpc('congress_cast_vote', { p_roll_call_id: rcId, p_choice: choice });
+  _voteBusy = false;
+  if (error) {
+    _voteState = prev;
+    paintVoteState();
+    showModalError(error.message);
+    return;
+  }
+  paintVoteState();
+  if (_voteState.hasTally) {
+    // Background reconcile: other members may have voted meanwhile, and
+    // quorum is the server's call. Failure keeps the optimistic numbers.
+    supabase.rpc('congress_roll_call_tally', { p_roll_call_id: rcId }).then(({ data: tally }) => {
+      if (!tally?.length || _voteState?.rcId !== rcId) return;
+      tally.forEach(t => { _voteState.counts[t.choice] = t.vote_count; });
+      _voteState.totalCast = tally[0].total_cast;
+      _voteState.totalEligible = tally[0].total_eligible;
+      _voteState.quorumMet = !!tally[0].quorum_met;
+      paintVoteState();
+    }).catch(() => {});
+  }
 });
 
 function bindModals() {

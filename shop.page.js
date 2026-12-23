@@ -506,7 +506,7 @@ document.addEventListener('keydown', (e) => {
 
     const thumbStrip = gallery.length > 1 ? `
       <div class="detail-modal-thumbs" style="display:flex;gap:6px;padding:8px 0 0;flex-wrap:wrap;">
-        ${gallery.map((url, i) => `<img src="${esc(safeUrl(url))}" alt="${esc(p.name)} image ${i + 1}" data-action="select-detail-thumb" data-index="${i}" style="width:48px;height:48px;object-fit:cover;border-radius:5px;cursor:pointer;border:2px solid ${i===0?'var(--blue)':'transparent'};">`).join('')}
+        ${gallery.map((url, i) => `<img src="${esc(safeUrl(url))}" alt="${esc(p.name)} image ${i + 1}" data-action="select-detail-thumb" data-index="${i}" width="48" height="48" loading="lazy" decoding="async" style="width:48px;height:48px;object-fit:cover;border-radius:5px;cursor:pointer;border:2px solid ${i===0?'var(--blue)':'transparent'};">`).join('')}
       </div>` : '';
 
     elDetailInner.innerHTML = `

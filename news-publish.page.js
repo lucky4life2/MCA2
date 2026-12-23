@@ -88,7 +88,7 @@ function renderMarkdown(md) {
     .replace(/(^|[^A-Za-z0-9_])_([^_\n]+)_(?![A-Za-z0-9_])/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>')
     .replace(/!\[([^\]]*)\]\[([^\]]+)\]/g, (m, alt, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
-      return u ? `<img src="${u}" alt="${alt}">` : alt;
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async">` : alt;
     })
     .replace(/\[([^\]]+)\]\[([^\]]+)\]/g, (m, text, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
@@ -96,7 +96,7 @@ function renderMarkdown(md) {
     })
     .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
       const u = safeUrl(url);
-      return u ? `<img src="${u}" alt="${alt}">` : '';
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async">` : '';
     })
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url) => {
       const u = safeUrl(url);
@@ -639,7 +639,7 @@ async function renderPhotoStrip() {
   if (!_articlePhotos.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
   box.innerHTML = '<div style="width:100%;font-size:10px;color:var(--muted);text-align:center;">Also in this article:</div>' + _articlePhotos.map((p, i) =>
     `<div style="width:64px;text-align:center;">
-       <img data-idx="${i}" alt="${esc(p.alt)}" style="width:64px;height:48px;object-fit:cover;border-radius:4px;display:block;background:var(--bg);">
+       <img data-idx="${i}" alt="${esc(p.alt)}" width="64" height="48" loading="lazy" decoding="async" style="width:64px;height:48px;object-fit:cover;border-radius:4px;display:block;background:var(--bg);">
        <div style="font-size:9px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(p.alt)}">${esc(p.alt)}</div>
      </div>`).join('');
   box.style.display = 'flex';
@@ -700,7 +700,7 @@ async function renderHeroThumbs() {
   if (_heroImages.length < 2) { box.innerHTML = ''; box.style.display = 'none'; return; }
   box.innerHTML = '<div style="width:100%;font-size:10px;color:var(--muted);text-align:center;">Hero images — click one to make it the main photo:</div>' + _heroImages.map((entry, i) =>
     `<div data-hero-idx="${i}" style="width:64px;text-align:center;position:relative;cursor:pointer;">
-       <img alt="${esc(heroAlt(entry))}" title="${i === 0 ? 'Main hero' : 'Click to make this the main hero'}" style="width:64px;height:48px;object-fit:cover;border-radius:4px;display:block;background:var(--bg);${i === 0 ? 'outline:2px solid var(--blue);' : ''}">
+       <img alt="${esc(heroAlt(entry))}" title="${i === 0 ? 'Main hero' : 'Click to make this the main hero'}" width="64" height="48" loading="lazy" decoding="async" style="width:64px;height:48px;object-fit:cover;border-radius:4px;display:block;background:var(--bg);${i === 0 ? 'outline:2px solid var(--blue);' : ''}">
        <span data-hero-remove="${i}" title="Remove from hero images" style="position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:11px;line-height:16px;text-align:center;cursor:pointer;">×</span>
        <div style="font-size:9px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(heroAlt(entry))}">${i === 0 ? 'Main' : 'Hero'} · ${esc(heroAlt(entry))}</div>
      </div>`).join('');

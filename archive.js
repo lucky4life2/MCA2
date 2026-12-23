@@ -168,7 +168,7 @@ async function loadArchiveIndex() {
               ? `<div class="archive-card-thumb archive-card-thumb-placeholder">📄</div>`
               : isPDF
               ? `<div class="archive-card-thumb archive-card-thumb-placeholder archive-card-thumb-pdf">PDF</div>`
-              : `<img src="${esc(safeUrl(fileUrl))}" alt="${esc(doc.title || '')}" class="archive-card-thumb">`;
+              : `<img src="${esc(safeUrl(fileUrl))}" alt="${esc(doc.title || '')}" class="archive-card-thumb" loading="lazy" decoding="async">`;
             return `
               <a class="archive-card" href="document.html?slug=${encodeURIComponent(doc.slug)}">
                 ${thumb}
@@ -294,7 +294,7 @@ async function loadDocumentReader() {
                 </div>`
               : `<div class="document-scan">
                   <div class="document-scan-label">Original Document</div>
-                  <img src="${esc(safeUrl(fileUrl))}" alt="Original ${esc(doc.title || 'document')}">
+                  <img src="${esc(safeUrl(fileUrl))}" alt="Original ${esc(doc.title || 'document')}" decoding="async">
                 </div>`;
           })() : ''}
 
