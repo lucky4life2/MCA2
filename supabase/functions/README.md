@@ -163,3 +163,22 @@ round, still deployed-only): `add-email-to-account`, `admin-resend-verification`
 `sign-in-with-email`, `unsubscribe`, `verify-email-code`, `verify-reset-code`.
 Recover them the same way (Management API body endpoint, `Accept:
 multipart/form-data`) if the repo ever needs to be their source of truth.
+
+## Recovered functions (2026-12-26)
+
+Sixteen deployed functions had no source in this repo. Their exact live
+source was recovered from the Supabase project (Management API function
+body, original TypeScript from the embedded source map) and committed
+here unchanged: `add-email-to-account`, `admin-resend-verification`,
+`check-account-status`, `confirm-email-link` (410 retired stub),
+`delete-own-account` (410 retired stub), `email-member`, `mcaverify`,
+`notify-policy-update`, `notify-task-assignee`, `push-notify`,
+`request-password-reset`, `reset-password-with-code`,
+`sign-in-with-email`, `unsubscribe`, `verify-email-code`,
+`verify-reset-code`. All secrets are read from environment variables
+(`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+`RESEND_API_KEY`, `MCA_PLUGIN_SECRET`, `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`); none are in the code.
+
+`supabase/config.toml` now records the live `verify_jwt` setting for
+every deployed function. Keep it in step when a function is redeployed.
