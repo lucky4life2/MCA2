@@ -4,7 +4,7 @@
 // managed by Congress members through archive-publish.html —
 // no more hand-editing markdown files on GitHub.
 // ─────────────────────────────────────────────────────────────
-import { supabase, signedUrlForPublished } from './supabase.js';
+import { supabase, signedUrlForPublished, signedUrlsForPublished } from './supabase.js';
 
 /* ── ESCAPING ───────────────────────────────────────────────── */
 /* Everything on an archive_documents row is author-supplied and gets written
@@ -115,16 +115,6 @@ async function loadArchiveIndex() {
 
     if (error) throw error;
 
-    // archive-files is a private bucket: the stored file_url is a storage
-    // path (or a legacy public URL), so mint a signed URL per document
-    // before rendering. The index only ever lists published rows, so the
-    // publication gate below always passes for these rows; a failed mint
-    // renders no thumbnail rather than leaking the raw stored value.
-    const fileUrls = new Map();
-    await Promise.all((docs || []).map(async (doc) => {
-      fileUrls.set(doc.id, await signedUrlForPublished('archive-files', doc.file_url, { status: 'published' }));
-    }));
-
     if (!docs || docs.length === 0) {
       loadingEl.textContent = 'No documents in the archive yet.';
       return;
@@ -163,12 +153,13 @@ async function loadArchiveIndex() {
         <div class="archive-category-docs">
           ${catDocs.map(doc => {
             const isPDF = isArchivePdf(doc.file_url);
-            const fileUrl = fileUrls.get(doc.id);
-            const thumb = !fileUrl
-              ? `<div class="archive-card-thumb archive-card-thumb-placeholder">📄</div>`
-              : isPDF
+            // Thumbnails paint as placeholders first; signed URLs are
+            // minted in one batch after render (below) and patched in, so
+            // first paint never waits on storage. PDFs never need a URL
+            // here (placeholder only), so they are not minted at all.
+            const thumb = isPDF
               ? `<div class="archive-card-thumb archive-card-thumb-placeholder archive-card-thumb-pdf">PDF</div>`
-              : `<img src="${esc(safeUrl(fileUrl))}" alt="${esc(doc.title || '')}" class="archive-card-thumb">`;
+              : `<div class="archive-card-thumb archive-card-thumb-placeholder" data-archive-thumb="${esc(doc.id)}">📄</div>`;
             return `
               <a class="archive-card" href="document.html?slug=${encodeURIComponent(doc.slug)}">
                 ${thumb}
@@ -186,6 +177,33 @@ async function loadArchiveIndex() {
 
     loadingEl.style.display = 'none';
     indexEl.style.display   = 'block';
+
+    // archive-files is a private bucket: mint signed thumbnail URLs for
+    // the image documents in ONE createSignedUrls request (was one
+    // request per document, blocking render). The index only lists
+    // published rows, so the publication gate passes for these rows; a
+    // failed mint keeps the placeholder rather than leaking the raw
+    // stored value.
+    const imageDocs = docs.filter(doc => doc.file_url && !isArchivePdf(doc.file_url));
+    if (imageDocs.length) {
+      // Not awaited: filter/search wiring below must not wait on storage.
+      void (async () => {
+        const fileUrls = await signedUrlsForPublished(
+          'archive-files', imageDocs.map(doc => doc.file_url), { status: 'published' });
+        for (const doc of imageDocs) {
+          const url = fileUrls.get(doc.file_url);
+          const slot = indexEl.querySelector(`[data-archive-thumb="${CSS.escape(String(doc.id))}"]`);
+          if (!url || !slot) continue;
+          const img = document.createElement('img');
+          img.src = safeUrl(url);
+          img.alt = doc.title || '';
+          img.className = 'archive-card-thumb';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          slot.replaceWith(img);
+        }
+      })();
+    }
 
     // ── Filter logic ──────────────────────────────────────────
     function filterDocs() {
@@ -294,7 +312,7 @@ async function loadDocumentReader() {
                 </div>`
               : `<div class="document-scan">
                   <div class="document-scan-label">Original Document</div>
-                  <img src="${esc(safeUrl(fileUrl))}" alt="Original ${esc(doc.title || 'document')}">
+                  <img src="${esc(safeUrl(fileUrl))}" alt="Original ${esc(doc.title || 'document')}" decoding="async">
                 </div>`;
           })() : ''}
 

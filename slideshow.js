@@ -52,6 +52,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     slides[current].classList.add('active');
     updateDot(current, true);
+    scheduleNextPreload();
+  }
+
+  // Deferred preload: only the NEXT slide is warmed, halfway through the
+  // current slide's display time (or on idle, whichever the browser
+  // gives us first after that point). Slides 2-4 (~577KB total) used to
+  // all download immediately on DOMContentLoaded despite loading="lazy",
+  // competing with first paint; now slide 3 waits until slide 2 is
+  // showing, slide 4 until slide 3, and so on. Manual navigation to an
+  // unwarmed slide still works — it just loads on demand as before.
+  const _preloaded = new Set([0]);
+  let _preloadTimer = null;
+  function scheduleNextPreload() {
+    if (slides.length < 2) return;
+    clearTimeout(_preloadTimer);
+    const nextIndex = (current + 1) % slides.length;
+    if (_preloaded.has(nextIndex)) return;
+    _preloadTimer = setTimeout(() => {
+      const warm = () => {
+        if (_preloaded.has(nextIndex)) return;
+        _preloaded.add(nextIndex);
+        const img = slides[nextIndex].querySelector('img');
+        const src = img && img.getAttribute('src');
+        if (src) { const pre = new Image(); pre.decoding = 'async'; pre.src = src; }
+      };
+      if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 1500 });
+      else warm();
+    }, DELAY / 2);
   }
 
   function updateDot(index, on) {
@@ -68,17 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function stopTimer()  { clearInterval(timer); }
 
   startTimer();
-
-  // Warm the cache for the remaining slides: they are display:none with
-  // loading="lazy", so without this the first auto-advance can show a
-  // blank slide while the image starts downloading. This runs after
-  // parsing, so it never competes with first paint.
-  slides.forEach((s, i) => {
-    if (i === 0) return;
-    const img = s.querySelector('img');
-    const src = img && img.getAttribute('src');
-    if (src) { const pre = new Image(); pre.src = src; }
-  });
+  scheduleNextPreload();
 
   // Pause on hover so users can look at a slide without it flipping
   container.addEventListener('mouseenter', stopTimer);

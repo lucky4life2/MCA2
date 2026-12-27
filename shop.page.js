@@ -50,6 +50,14 @@ document.addEventListener('keydown', (e) => {
 
   let _isAdmin = false, _isLoggedIn = false, _userId = null, _initialized = false;
   let _products = [];
+  // Shared products fetch: the signed-out first paint, init(), and the
+  // auth-state listener each used to call loadProducts(), refetching the
+  // whole table up to 3x per page load. They now share one in-flight/
+  // resolved fetch and just re-render from it as auth state settles. The
+  // key splits public vs admin because row visibility can differ by
+  // caller (inactive products); a failed fetch is not cached, and the
+  // Retry button forces a fresh one.
+  let _productsFetch = null, _productsFetchKey = null;
   // Membership state for the signed-in user, or null when signed out /
   // not yet loaded. The storefront needs it to stop an existing member
   // from starting a second membership: the checkout function rejects
@@ -498,7 +506,7 @@ document.addEventListener('keydown', (e) => {
 
     const thumbStrip = gallery.length > 1 ? `
       <div class="detail-modal-thumbs" style="display:flex;gap:6px;padding:8px 0 0;flex-wrap:wrap;">
-        ${gallery.map((url, i) => `<img src="${esc(safeUrl(url))}" alt="${esc(p.name)} image ${i + 1}" data-action="select-detail-thumb" data-index="${i}" style="width:48px;height:48px;object-fit:cover;border-radius:5px;cursor:pointer;border:2px solid ${i===0?'var(--blue)':'transparent'};">`).join('')}
+        ${gallery.map((url, i) => `<img src="${esc(safeUrl(url))}" alt="${esc(p.name)} image ${i + 1}" data-action="select-detail-thumb" data-index="${i}" width="48" height="48" loading="lazy" decoding="async" style="width:48px;height:48px;object-fit:cover;border-radius:5px;cursor:pointer;border:2px solid ${i===0?'var(--blue)':'transparent'};">`).join('')}
       </div>` : '';
 
     elDetailInner.innerHTML = `
@@ -638,16 +646,30 @@ document.addEventListener('keydown', (e) => {
     if (!p) { const { data } = await supabase.from('products').select('id, name, description, price, inventory, image_url, image_url2, images, active, product_type, billing_cycle, category, cart_enabled, weight, dimensions, material, sizes, colors, sku, created_at').eq('id', id).single(); p = data; }
     if (p) openDetail(p);
   };
-  async function loadProducts() {
+  function fetchProducts(force) {
+    const key = _isAdmin ? 'admin' : 'public';
+    if (!force && _productsFetch && _productsFetchKey === key) return _productsFetch;
+    _productsFetchKey = key;
+    _productsFetch = withTimeout(supabase.from('products').select('id, name, description, price, inventory, image_url, image_url2, images, active, product_type, billing_cycle, category, cart_enabled, weight, dimensions, material, sizes, colors, sku, created_at').order('created_at', { ascending: false }), 8000);
+    return _productsFetch;
+  }
+  async function loadProducts(force = false) {
     let data, error;
+    const pending = fetchProducts(force);
     try {
-      ({ data, error } = await withTimeout(supabase.from('products').select('id, name, description, price, inventory, image_url, image_url2, images, active, product_type, billing_cycle, category, cart_enabled, weight, dimensions, material, sizes, colors, sku, created_at').order('created_at', { ascending: false }), 8000));
+      ({ data, error } = await pending);
     } catch(e) {
+      if (pending !== _productsFetch) return; // superseded; the newer fetch renders
+      _productsFetch = null; // do not cache a failure — Retry refetches
       elGrid.innerHTML = `<div class="product-empty"><div class="product-empty-icon">⚠️</div><p>${esc(e.message || 'Failed to load products.')}</p><button class="btn-add-to-cart" style="margin-top:12px;max-width:160px;" data-action="load-products">Retry</button></div>`;
       return;
     }
-    if (error) { elGrid.innerHTML = `<div class="product-empty"><p>Error: ${esc(error.message)}</p></div>`; return; }
+    if (pending !== _productsFetch) return; // superseded; the newer fetch renders
+    if (error) { _productsFetch = null; elGrid.innerHTML = `<div class="product-empty"><p>Error: ${esc(error.message)}</p></div>`; return; }
     _products = data || [];
+    renderProducts();
+  }
+  function renderProducts() {
     const visible = _isAdmin ? _products : _products.filter(p => p.active);
     elCount.textContent = visible.length === 1 ? '1 product' : `${visible.length} products`;
     if (!visible.length) { elGrid.innerHTML = `<div class="product-empty"><div class="product-empty-icon">📦</div><p>No products available yet.</p></div>`; return; }
@@ -696,5 +718,7 @@ document.addEventListener('keydown', (e) => {
       </div>`;
     }).join('');
   }
-  window.loadProducts = loadProducts;
+  // The Retry button (data-action="load-products") is the one caller that
+  // must bypass the shared fetch.
+  window.loadProducts = () => loadProducts(true);
 

@@ -712,14 +712,16 @@
         if (user) {
           const { data: prof } = await supabase.from('profiles').select('username').eq('id', user.id).single();
           if (prof && !prof.username) {
-            let base = (user.email || '').split('@')[0].split('+')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 24) || 'member';
-            let candidate = base, n = 0;
-            for (;;) {
-              const { data: taken } = await supabase.from('profiles').select('id').eq('username', candidate).limit(1);
-              if (!taken || !taken.length) break;
-              n += 1; candidate = `${base}${n}`;
-              if (n > 99) break;
-            }
+            const base = (user.email || '').split('@')[0].split('+')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 24) || 'member';
+            // One query for every candidate (base, base1..base99) instead
+            // of up to 100 serial probes. If all are taken, base100 is used
+            // unchecked, matching the old loop's cap. A failed lookup
+            // leaves `taken` empty and picks base, also as before; the
+            // unique index is the backstop.
+            const candidates = [base, ...Array.from({ length: 99 }, (_, i) => `${base}${i + 1}`)];
+            const { data: takenRows } = await supabase.from('profiles').select('username').in('username', candidates);
+            const taken = new Set((takenRows || []).map(r => r.username));
+            const candidate = candidates.find(c => !taken.has(c)) || `${base}100`;
             await supabase.from('profiles').update({ username: candidate }).eq('id', user.id);
           }
         }

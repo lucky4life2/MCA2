@@ -519,14 +519,27 @@ function likeEscape(value) {
 // ── Club ──────────────────────────────────────────────────────
 // One club per member; the club's president approves join requests.
 // All writes are RPCs that check permissions server-side.
+let _clubBusy = false; // one join/leave RPC at a time — no double-click duplicates
+
 async function renderClub() {
-  const badge = document.getElementById('club-badge');
-  const body  = document.getElementById('club-body');
   const [{ data: clubs }, { data: mine }] = await Promise.all([
     supabase.from('club_presidents').select('id, club_name, region, president_user_id').order('club_name'),
     supabase.from('club_members').select('club_id, status').eq('user_id', _user.id).maybeSingle(),
   ]);
   const all = clubs || [];
+  paintClub(mine, all);
+
+  const led = all.find(c => c.president_user_id === _user.id);
+  document.getElementById('section-club-manage').style.display = led ? '' : 'none';
+  if (led) renderClubManage(led.id);
+}
+
+// Paints badge + body from local state only (no queries), so join/leave
+// can update optimistically and roll back by repainting the prior state
+// instead of refetching clubs + membership (2 queries) after every click.
+function paintClub(mine, all) {
+  const badge = document.getElementById('club-badge');
+  const body  = document.getElementById('club-body');
   const club = mine && all.find(c => c.id === mine.club_id);
 
   if (club) {
@@ -539,11 +552,15 @@ async function renderClub() {
         : `Your request to join <strong>${escapeHtml(club.club_name)}</strong> is waiting for the club president's approval.`}</p>
       <div class="form-error" id="club-error" role="alert"></div>
       <button class="btn btn-danger" id="btn-club-leave">${approved ? 'Leave Club' : 'Cancel Request'}</button>`;
-    document.getElementById('btn-club-leave').addEventListener('click', async () => {
+    document.getElementById('btn-club-leave').addEventListener('click', async (e) => {
+      if (_clubBusy) return;
       if (!confirm(approved ? `Leave ${club.club_name}?` : 'Cancel your join request?')) return;
+      _clubBusy = true;
+      const _btn = e.currentTarget; _btn.disabled = true;
+      paintClub(null, all); // optimistic: back to the picker right away
       const { error } = await supabase.rpc('club_leave');
-      if (error) return showErr('club-error', error.message);
-      renderClub();
+      _clubBusy = false;
+      if (error) { paintClub(mine, all); return showErr('club-error', error.message); }
     });
   } else {
     badge.textContent = 'None';
@@ -560,18 +577,23 @@ async function renderClub() {
       <div class="form-error" id="club-error" role="alert"></div>
       <button class="btn btn-primary" id="btn-club-join">Request to Join</button>`
       : '<p style="font-size:14px;color:var(--muted);">No clubs are set up yet.</p>';
-    document.getElementById('btn-club-join')?.addEventListener('click', async () => {
+    document.getElementById('btn-club-join')?.addEventListener('click', async (e) => {
+      if (_clubBusy) return;
       const id = document.getElementById('club-pick').value;
       if (!id) return showErr('club-error', 'Choose a club first.');
+      _clubBusy = true;
+      const _btn = e.currentTarget; _btn.disabled = true;
+      document.getElementById('club-pick').disabled = true;
+      paintClub({ club_id: id, status: 'pending' }, all); // optimistic pending state
       const { error } = await supabase.rpc('club_request_join', { p_club_id: id });
-      if (error) return showErr('club-error', error.message);
-      renderClub();
+      _clubBusy = false;
+      if (error) {
+        paintClub(null, all);
+        document.getElementById('club-pick').value = id;
+        return showErr('club-error', error.message);
+      }
     });
   }
-
-  const led = all.find(c => c.president_user_id === _user.id);
-  document.getElementById('section-club-manage').style.display = led ? '' : 'none';
-  if (led) renderClubManage(led.id);
 }
 
 function showErr(id, msg) {
@@ -603,7 +625,9 @@ async function renderClubManage(clubId) {
   const list = document.getElementById('club-members-list');
   const { data: members, error } = await supabase.rpc('club_list_members', { p_club_id: clubId });
   if (error) { list.innerHTML = `<p class="form-hint">${escapeHtml(error.message)}</p>`; return; }
-  list.innerHTML = (members || []).length ? members.map(m => `
+  let memberRows = members || [];
+  const paintMembers = () => {
+    list.innerHTML = memberRows.length ? memberRows.map(m => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--border);">
       <div>
         <div style="font-weight:600;font-size:14px;">${escapeHtml(m.display_name || m.username || 'Member')}${m.username ? ` <span class="form-hint">@${escapeHtml(m.username)}</span>` : ''}</div>
@@ -615,14 +639,23 @@ async function renderClubManage(clubId) {
       </div>
     </div>`).join('')
     : '<p class="form-hint">No members or requests yet.</p>';
+  };
+  paintMembers();
   list.onclick = async e => {
     const approve = e.target.dataset.clubApprove, remove = e.target.dataset.clubRemove;
     if (!approve && !remove) return;
+    if (e.target.disabled) return;
     if (remove && e.target.dataset.pending !== 'true' && !confirm('Remove this member from the club?')) return;
-    e.target.disabled = true;
+    // Optimistic: approve flips the row to Member, decline/remove drops
+    // it; a failed RPC restores the exact previous list. This replaces a
+    // full renderClubManage refetch (club profile + member list).
+    const prevRows = memberRows;
+    memberRows = approve
+      ? memberRows.map(m => m.user_id === approve ? { ...m, status: 'approved' } : m)
+      : memberRows.filter(m => m.user_id !== remove);
+    paintMembers();
     const { error } = await supabase.rpc('club_review_member', { p_user_id: approve || remove, p_approve: !!approve });
-    if (error) { alert(error.message); e.target.disabled = false; return; }
-    renderClubManage(clubId);
+    if (error) { memberRows = prevRows; paintMembers(); alert(error.message); }
   };
 }
 
@@ -2297,7 +2330,7 @@ function renderFilePreview(fileInput, previewEl) {
   previewEl.innerHTML = '';
   [...(fileInput.files || [])].forEach(f => {
     const url = URL.createObjectURL(f);
-    previewEl.insertAdjacentHTML('beforeend', `<img src="${url}" alt="${escapeHtml(f.name)}" style="width:56px;height:56px;object-fit:cover;border-radius:5px;border:1px solid var(--border);">`);
+    previewEl.insertAdjacentHTML('beforeend', `<img src="${url}" alt="${escapeHtml(f.name)}" width="56" height="56" decoding="async" style="width:56px;height:56px;object-fit:cover;border-radius:5px;border:1px solid var(--border);">`);
   });
 }
 document.getElementById('contact-files').addEventListener('change', function() {
@@ -2330,8 +2363,19 @@ async function loadMyMessages() {
   renderMyMessages();
 
   const unreadThreadIds = data.filter(m => (_myItems[m.id] || []).some(it => it.sender_type === 'admin' && !it.read_by_user)).map(m => m.id);
-  for (const id of unreadThreadIds) {
-    await supabase.rpc('mark_thread_read_by_user', { p_thread_id: id });
+  if (unreadThreadIds.length) {
+    // One batch RPC instead of one serial round-trip per unread thread
+    // (mark_threads_read_by_user, migration 20261223_perf_indexes.sql).
+    // Until that migration is applied the RPC does not exist, so fall
+    // back to the per-thread RPC with capped parallelism. Marking read
+    // is best-effort either way: the list already rendered above.
+    const { error: batchError } = await supabase.rpc('mark_threads_read_by_user', { p_thread_ids: unreadThreadIds });
+    if (batchError) {
+      const queue = [...unreadThreadIds];
+      await Promise.all(Array.from({ length: Math.min(5, queue.length) }, async () => {
+        while (queue.length) await supabase.rpc('mark_thread_read_by_user', { p_thread_id: queue.shift() });
+      }));
+    }
   }
 }
 

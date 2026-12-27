@@ -53,7 +53,7 @@ function renderMarkdown(md) {
     // the reference forms: `![alt][ref]` before `[text][ref]`.
     .replace(/!\[([^\]]*)\]\[([^\]]+)\]/g, (m, alt, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
-      return u ? `<img src="${u}" alt="${alt}" style="max-width:100%;border-radius:4px;">` : alt;
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async" style="max-width:100%;border-radius:4px;">` : alt;
     })
     .replace(/\[([^\]]+)\]\[([^\]]+)\]/g, (m, text, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
@@ -61,7 +61,7 @@ function renderMarkdown(md) {
     })
     .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
       const u = safeUrl(url);
-      return u ? `<img src="${u}" alt="${alt}" style="max-width:100%;border-radius:4px;">` : '';
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async" style="max-width:100%;border-radius:4px;">` : '';
     })
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url) => {
       const u = safeUrl(url);
@@ -140,10 +140,21 @@ function renderFeaturedBanner(article) {
   banner.setAttribute('tabindex', '0');
   banner.setAttribute('aria-label', `Featured article: ${article.title || ''}`);
 
-  const openFeatured = () => {
+  const openFeatured = async () => {
     localStorage.setItem(storageKey, '1');
-    if (article.slug) location.href = `article.html?slug=${encodeURIComponent(article.slug)}`;
-    else openArticleModal(article);
+    if (article.slug) { location.href = `article.html?slug=${encodeURIComponent(article.slug)}`; return; }
+    // Banner-only pages fetch just title/date/slug (see init below), so a
+    // slug-less featured article loads its full row here, on the click
+    // that actually opens the modal, instead of on every page view.
+    if (article.body === undefined) {
+      try {
+        const { data } = await supabase.from('news_articles')
+          .select('id,title,slug,summary,body,category,author_name,published_at,image_url,status')
+          .eq('id', article.id).single();
+        if (data) article = data;
+      } catch { /* modal renders with what the banner already has */ }
+    }
+    openArticleModal(article);
   };
 
   banner.addEventListener('click', e => {
@@ -356,10 +367,16 @@ try {
   const { data: articles, error } = bannerOnly
     ? await supabase
         .from('news_articles')
-        .select('id,title,slug,summary,body,category,author_name,published_at,image_url,status')
+        // Title + date + slug is all the banner renders (id keys the
+        // dismissal, category feeds the featured lookup below). Selecting
+        // summary/body here shipped every featured article's full text to
+        // all 11 banner pages on every load; limit(1) because only the
+        // newest featured article is ever shown.
+        .select('id,title,slug,category,published_at')
         .eq('status', 'published')
         .ilike('category', 'featured')
         .order('published_at', { ascending: false })
+        .limit(1)
     : await supabase
         .from('news_articles')
         .select('id,title,slug,summary,body,category,author_name,published_at,image_url,status')

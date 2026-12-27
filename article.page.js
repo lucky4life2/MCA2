@@ -45,7 +45,7 @@ function renderMarkdown(md) {
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/!\[([^\]]*)\]\[([^\]]+)\]/g, (m, alt, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
-      return u ? `<img src="${u}" alt="${alt}" style="max-width:100%;border-radius:4px;">` : alt;
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async" style="max-width:100%;border-radius:4px;">` : alt;
     })
     .replace(/\[([^\]]+)\]\[([^\]]+)\]/g, (m, text, ref) => {
       const u = safeUrl(refDefs[ref.trim().toLowerCase()] || '');
@@ -53,7 +53,7 @@ function renderMarkdown(md) {
     })
     .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
       const u = safeUrl(url);
-      return u ? `<img src="${u}" alt="${alt}" style="max-width:100%;border-radius:4px;">` : '';
+      return u ? `<img src="${u}" alt="${alt}" loading="lazy" decoding="async" style="max-width:100%;border-radius:4px;">` : '';
     })
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url) => {
       const u = safeUrl(url);
@@ -211,7 +211,7 @@ if (!slug) {
                 Share
               </button>
             </div>
-            ${heroGallery.length ? `<div class="article-image" style="margin-bottom:2rem;"><img id="article-hero-main" src="${esc(heroGallery[0])}" alt="${esc(article.title)}">${extraHeroUrls.length ? `<div id="article-hero-thumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${extraHeroUrls.map((u, i) => `<img src="${esc(safeUrl(u))}" data-hero-thumb="${extraStart + i}" alt="Hero photo ${extraStart + i + 1}" style="width:72px;height:54px;object-fit:cover;border-radius:4px;cursor:pointer;">`).join('')}</div>` : ''}</div>` : ''}
+            ${heroGallery.length ? `<div class="article-image" style="margin-bottom:2rem;"><img id="article-hero-main" src="${esc(heroGallery[0])}" alt="${esc(article.title)}" decoding="async">${extraHeroUrls.length ? `<div id="article-hero-thumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${extraHeroUrls.map((u, i) => `<img src="${esc(safeUrl(u))}" data-hero-thumb="${extraStart + i}" alt="Hero photo ${extraStart + i + 1}" width="72" height="54" loading="lazy" decoding="async" style="width:72px;height:54px;object-fit:cover;border-radius:4px;cursor:pointer;">`).join('')}</div>` : ''}</div>` : ''}
             <div class="article-meta-top">
               <span class="news-card-category">${esc(cat)}</span>
               <span style="font-size:12px;color:var(--muted);">${esc(formatDate(article.published_at))}</span>

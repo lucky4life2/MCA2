@@ -178,9 +178,12 @@ function show(which) {
   document.getElementById('main').style.display = which === 'main' ? 'block' : 'none';
 }
 
-async function loadAll() {
+// Full reload: 9 queries (7 for non-managers). Only the first load shows
+// the Loading placeholder; actions below update local state optimistically
+// and never call this, so the board no longer flashes per click.
+async function loadAll({ quiet = false } = {}) {
   const boardEl = document.getElementById('board');
-  if (boardEl) boardEl.innerHTML = '<div class="t-empty">Loading…</div>';
+  if (boardEl && !quiet) boardEl.innerHTML = '<div class="t-empty">Loading…</div>';
   const [{ data: projects, error: projectsErr }, { data: tasks, error: tasksErr }, { data: profiles, error: profilesErr }, { data: userRoles, error: userRolesErr }, { data: comments, error: commentsErr }, { data: tags, error: tagsErr }, { data: roles, error: rolesErr }, { data: access, error: accessErr }, { data: assignees, error: assigneesErr }] = await Promise.all([
     supabase.from('task_projects').select('*').order('sort_order').order('created_at'),
     supabase.from('tasks').select('*').order('due_date', { nullsFirst: false }),
@@ -439,31 +442,71 @@ document.getElementById('pj-user-add').onchange = (e) => {
 window.editProject = (id) => openProjectModal(_projects.find(p => p.id === id));
 document.getElementById('btn-new-project').onclick = () => openProjectModal(null);
 document.getElementById('pj-close').onclick = document.getElementById('pj-cancel').onclick = () => document.getElementById('pj-modal').style.display = 'none';
-document.getElementById('pj-save').onclick = async () => {
+document.getElementById('pj-save').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
+  if (_btn.disabled) return;
   let id = document.getElementById('pj-id').value;
   const name = document.getElementById('pj-name').value.trim();
   const errEl = document.getElementById('pj-error');
   if (!name) { errEl.textContent = 'Name is required.'; errEl.style.display = 'block'; return; }
   const isDraft = document.getElementById('pj-draft').checked;
-  if (id) {
-    const { error } = await supabase.from('task_projects').update({ name, is_draft: isDraft }).eq('id', id);
-    if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
-  } else {
-    const { data, error } = await supabase.from('task_projects').insert({ name, is_draft: isDraft, created_by: _me.id }).select().single();
-    if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
-    id = data.id;
-  }
   const roleIds = [...document.querySelectorAll('.pj-role-cb:checked')].map(cb => cb.value);
-  await supabase.from('task_project_access').delete().eq('project_id', id);
-  const rows = [...roleIds.map(role_id => ({ project_id: id, role_id })), ..._pjUserPicks.map(user_id => ({ project_id: id, user_id }))];
-  if (rows.length) { const { error } = await supabase.from('task_project_access').insert(rows); if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; } }
-  document.getElementById('pj-modal').style.display = 'none'; loadAll();
+  _btn.disabled = true;
+  try {
+    let rollback = () => {};
+    if (id) {
+      const proj = _projects.find(pr => pr.id === id);
+      const prev = proj ? { name: proj.name, is_draft: proj.is_draft } : null;
+      if (proj) { proj.name = name; proj.is_draft = isDraft; }
+      rollback = () => { if (proj && prev) Object.assign(proj, prev); };
+      fillSelects(); render();
+      const { error } = await supabase.from('task_projects').update({ name, is_draft: isDraft }).eq('id', id);
+      if (error) { rollback(); fillSelects(); render(); errEl.textContent = error.message; errEl.style.display = 'block'; return; }
+    } else {
+      const { data, error } = await supabase.from('task_projects').insert({ name, is_draft: isDraft, created_by: _me.id }).select().single();
+      if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
+      id = data.id;
+      _projects.push(data);
+      fillSelects(); render();
+    }
+    const prevAccess = _projectAccess.filter(a => a.project_id === id);
+    const rows = [...roleIds.map(role_id => ({ project_id: id, role_id })), ..._pjUserPicks.map(user_id => ({ project_id: id, user_id }))];
+    _projectAccess = [..._projectAccess.filter(a => a.project_id !== id), ...rows];
+    render();
+    const { error: delErr } = await supabase.from('task_project_access').delete().eq('project_id', id);
+    let accessErr = delErr;
+    if (!accessErr && rows.length) {
+      ({ error: accessErr } = await supabase.from('task_project_access').insert(rows));
+    }
+    if (accessErr) {
+      _projectAccess = [..._projectAccess.filter(a => a.project_id !== id), ...prevAccess];
+      render();
+      loadAll({ quiet: true }); // delete may have landed before the insert failed — resync truth
+      errEl.textContent = accessErr.message; errEl.style.display = 'block';
+      return;
+    }
+    document.getElementById('pj-modal').style.display = 'none';
+  } finally { _btn.disabled = false; }
 };
-document.getElementById('pj-delete').onclick = async () => {
+document.getElementById('pj-delete').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
   const id = document.getElementById('pj-id').value;
+  if (!id || _btn.disabled) return;
   if (!(await mcaConfirm({ title: 'Delete project?', message: 'Delete this project and all its tasks? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
-  await supabase.from('task_projects').delete().eq('id', id);
-  document.getElementById('pj-modal').style.display = 'none'; loadAll();
+  _btn.disabled = true;
+  const prevProjects = _projects, prevTasks = _tasks, prevAccess = _projectAccess;
+  _projects = _projects.filter(pr => pr.id !== id);
+  _tasks = _tasks.filter(t => t.project_id !== id);
+  _projectAccess = _projectAccess.filter(a => a.project_id !== id);
+  fillSelects(); render();
+  document.getElementById('pj-modal').style.display = 'none';
+  const { error } = await supabase.from('task_projects').delete().eq('id', id);
+  _btn.disabled = false;
+  if (error) {
+    _projects = prevProjects; _tasks = prevTasks; _projectAccess = prevAccess;
+    fillSelects(); render();
+    showTaskToast('Could not delete that project: ' + error.message);
+  }
 };
 
 // ── Task modal ──
@@ -711,11 +754,31 @@ window.editTask = (id) => openTaskModal(_tasks.find(t => t.id === id));
 function firstDoneTag() {
   return _tags.filter(tg => tg.is_done).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))[0] || null;
 }
+function firstCheckoffTag() {
+  // Same deterministic pick as submit_task_for_checkoff: lowest sort_order,
+  // id as tiebreak.
+  return _tags.filter(tg => tg.is_checkoff)
+    .sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || String(a.id).localeCompare(String(b.id)))[0] || null;
+}
+
+// Optimistic task patch: apply locally + repaint now, return a rollback
+// that restores the exact previous field values if the server write fails.
+function patchTaskOptimistic(id, patch) {
+  const t = _tasks.find(x => x.id === id);
+  if (!t) return () => {};
+  const prev = {};
+  Object.keys(patch).forEach(k => { prev[k] = t[k]; });
+  Object.assign(t, patch);
+  render();
+  return () => { Object.assign(t, prev); render(); };
+}
+
 window.markDone = async (id) => {
   const doneTag = firstDoneTag();
   if (!doneTag) { alert('No tag is marked as the done status — set one in Manage Tags first.'); return; }
-  await supabase.from('tasks').update({ tag_id: doneTag.id, updated_at: new Date().toISOString() }).eq('id', id);
-  loadAll();
+  const rollback = patchTaskOptimistic(id, { tag_id: doneTag.id, updated_at: new Date().toISOString() });
+  const { error } = await supabase.from('tasks').update({ tag_id: doneTag.id, updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) { rollback(); alert(error.message); }
 };
 document.getElementById('btn-new-task').onclick = () => {
   if (!_projects.length) { alert('Create a project first.'); return; }
@@ -726,35 +789,54 @@ document.getElementById('tk-close').onclick = document.getElementById('tk-cancel
   clearShareUrlParam();
 };
 
-document.getElementById('tk-submit-checkoff').onclick = async () => {
+document.getElementById('tk-submit-checkoff').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
   const id = document.getElementById('tk-id').value;
-  if (!id) return;
+  if (!id || _btn.disabled) return;
   if (!confirm('Submit this task for manager check-off?')) return;
+  _btn.disabled = true;
+  // Mirror submit_task_for_checkoff locally (check-off tag, submitted_by
+  // set, any previous check-off cleared) and close right away.
+  const checkoffTag = firstCheckoffTag();
+  const rollback = checkoffTag
+    ? patchTaskOptimistic(id, { tag_id: checkoffTag.id, submitted_by: _me.id, checked_off_by: null, checked_off_at: null, updated_at: new Date().toISOString() })
+    : () => {};
+  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam();
   const { error } = await supabase.rpc('submit_task_for_checkoff', { p_task_id: id });
-  if (error) { alert('Error: ' + error.message); return; }
-  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam(); loadAll();
+  _btn.disabled = false;
+  if (error) { rollback(); alert('Error: ' + error.message); }
 };
-document.getElementById('tk-checkoff-toggle').onclick = async () => {
+document.getElementById('tk-checkoff-toggle').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
   const id = document.getElementById('tk-id').value;
-  if (!id) return;
+  if (!id || _btn.disabled) return;
   const t = _tasks.find(x => x.id === id);
-  const fn = t?.checked_off_by ? 'uncheck_task' : 'check_off_task';
+  const checkingOff = !t?.checked_off_by;
+  const fn = checkingOff ? 'check_off_task' : 'uncheck_task';
+  _btn.disabled = true;
+  const rollback = patchTaskOptimistic(id, checkingOff
+    ? { checked_off_by: _me.id, checked_off_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+    : { checked_off_by: null, checked_off_at: null, updated_at: new Date().toISOString() });
+  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam();
   const { error } = await supabase.rpc(fn, { p_task_id: id });
-  if (error) { alert('Error: ' + error.message); return; }
-  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam(); loadAll();
+  _btn.disabled = false;
+  if (error) { rollback(); alert('Error: ' + error.message); }
 };
 
-document.getElementById('tk-mark-done').onclick = async () => {
+document.getElementById('tk-mark-done').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
   const id = document.getElementById('tk-id').value;
+  if (!id || _btn.disabled) return;
   const t = _tasks.find(x => x.id === id);
   const doneTag = firstDoneTag();
-  if (isDoneTask(t)) {
-    await supabase.from('tasks').update({ tag_id: null, updated_at: new Date().toISOString() }).eq('id', id);
-  } else {
-    if (!doneTag) { alert('No tag is marked as the done status — set one in Manage Tags first.'); return; }
-    await supabase.from('tasks').update({ tag_id: doneTag.id, updated_at: new Date().toISOString() }).eq('id', id);
-  }
-  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam(); loadAll();
+  if (!isDoneTask(t) && !doneTag) { alert('No tag is marked as the done status — set one in Manage Tags first.'); return; }
+  const tagId = isDoneTask(t) ? null : doneTag.id;
+  _btn.disabled = true;
+  const rollback = patchTaskOptimistic(id, { tag_id: tagId, updated_at: new Date().toISOString() });
+  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam();
+  const { error } = await supabase.from('tasks').update({ tag_id: tagId, updated_at: new Date().toISOString() }).eq('id', id);
+  _btn.disabled = false;
+  if (error) { rollback(); alert(error.message); }
 };
 // Shows a page-level toast (reuses the fixed #toast element nav.js injects
 // into every page) that outlives the task modal, which closes immediately
@@ -829,29 +911,60 @@ document.getElementById('tk-save').onclick = async () => {
     is_draft: document.getElementById('tk-draft').checked,
     updated_at: new Date().toISOString(),
   };
-  let error, taskId = id;
-  if (id) {
-    ({ error } = await supabase.from('tasks').update(payload).eq('id', id));
-  } else {
-    payload.created_by = _me.id;
-    let inserted;
-    ({ data: inserted, error } = await supabase.from('tasks').insert(payload).select('id').single());
-    taskId = inserted?.id;
-  }
-  if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
-
-  // Sync the single-select assignee against the task_assignees join table.
+  // Snapshot before any optimistic patch mutates the local row.
   const previousTask = id ? _tasks.find(t => t.id === id) : null;
   const previousAssigneeId = previousTask?.assignee_id || null;
   // A task that was a draft never notified anyone, so publishing it counts as
   // a fresh assignment even when the assignee didn't change.
   const justPublished = !!previousTask?.is_draft && !payload.is_draft;
+
+  let error, taskId = id, rollback = () => {};
+  if (id) {
+    // Optimistic edit: board + modal update now, server write follows;
+    // a failure restores the previous values and says so via toast
+    // (the modal is already closed, so its error line can't be used).
+    rollback = patchTaskOptimistic(id, { ...payload, assignee_id: assigneeId });
+    _assigneesByTask[id] = assigneeId ? [assigneeId] : [];
+    document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam();
+    ({ error } = await supabase.from('tasks').update(payload).eq('id', id));
+    if (error) {
+      rollback();
+      _assigneesByTask[id] = previousAssigneeId ? [previousAssigneeId] : [];
+      render();
+      showTaskToast('Could not save that task: ' + error.message);
+      return;
+    }
+  } else {
+    // Create stays server-first (the board needs the real id), but the
+    // returned row is added locally instead of reloading all 9 queries.
+    payload.created_by = _me.id;
+    let inserted;
+    ({ data: inserted, error } = await supabase.from('tasks').insert(payload).select('*').single());
+    if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
+    taskId = inserted.id;
+    inserted.assignee_id = assigneeId;
+    _tasks.push(inserted);
+    _assigneesByTask[taskId] = assigneeId ? [assigneeId] : [];
+    render();
+    document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam();
+  }
+
+  // Sync the single-select assignee against the task_assignees join table.
   if (taskId) {
     ({ error } = await supabase.from('task_assignees').delete().eq('task_id', taskId));
     if (!error && assigneeId) {
       ({ error } = await supabase.from('task_assignees').insert({ task_id: taskId, user_id: assigneeId }));
     }
-    if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
+    if (error) {
+      // The task itself saved; only the assignee rolls back.
+      const t = _tasks.find(x => x.id === taskId);
+      if (t) t.assignee_id = previousAssigneeId;
+      _assigneesByTask[taskId] = previousAssigneeId ? [previousAssigneeId] : [];
+      render();
+      loadAll({ quiet: true }); // delete may have landed before the insert failed — resync truth
+      showTaskToast('Task saved, but the assignee could not be updated: ' + error.message);
+      return;
+    }
     // Only notify on an actual change of assignee, so re-saving a task for an
     // unrelated edit doesn't re-email the same person. The edge function
     // handles opt-out, missing email, self-assignment and drafts.
@@ -859,15 +972,27 @@ document.getElementById('tk-save').onclick = async () => {
       notifyTaskAssignee(taskId, assigneeId);
     }
   }
-
-  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam(); loadAll();
   } finally { _tkSaveBtn.disabled = false; }
 };
-document.getElementById('tk-delete').onclick = async () => {
+document.getElementById('tk-delete').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
   const id = document.getElementById('tk-id').value;
+  if (!id || _btn.disabled) return;
   if (!(await mcaConfirm({ title: 'Delete task?', message: 'Delete this task? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
-  await supabase.from('tasks').delete().eq('id', id);
-  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam(); loadAll();
+  _btn.disabled = true;
+  const idx = _tasks.findIndex(t => t.id === id);
+  const removed = idx >= 0 ? _tasks[idx] : null;
+  const prevAssignees = _assigneesByTask[id];
+  if (idx >= 0) { _tasks.splice(idx, 1); delete _assigneesByTask[id]; render(); }
+  document.getElementById('tk-modal').style.display = 'none'; clearShareUrlParam();
+  const { error } = await supabase.from('tasks').delete().eq('id', id);
+  _btn.disabled = false;
+  if (error && removed) {
+    _tasks.splice(Math.min(idx, _tasks.length), 0, removed);
+    if (prevAssignees) _assigneesByTask[id] = prevAssignees;
+    render();
+    showTaskToast('Could not delete that task: ' + error.message);
+  }
 };
 
 // ── Tag manager (admins & owners only — gated via btn-manage-tags visibility) ──
@@ -903,19 +1028,41 @@ function renderTagMgrList() {
       if (!name) { errEl.textContent = 'Tag name can\'t be empty.'; errEl.style.display = 'block'; return; }
       // Multiple tags can each be marked check-off and/or done — no longer
       // exclusive, so we no longer clear the flag off any other tag here.
+      if (btn.disabled) return;
+      btn.disabled = true;
+      const tg = _tags.find(t => t.id === id);
+      const prev = tg ? { ...tg } : null;
+      if (tg) Object.assign(tg, { name, color, sort_order: sortOrder, is_checkoff: isCheckoff, is_done: isDone });
+      _tags.sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+      buildLegend(); render();
       const { error } = await supabase.from('task_tags').update({ name, color, sort_order: sortOrder, is_checkoff: isCheckoff, is_done: isDone }).eq('id', id);
-      if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
-      await loadAll();
+      btn.disabled = false;
+      if (error) {
+        if (tg && prev) Object.assign(tg, prev);
+        buildLegend(); render(); renderTagMgrList();
+        errEl.textContent = error.message; errEl.style.display = 'block'; return;
+      }
       renderTagMgrList();
     };
   });
   el.querySelectorAll('[data-del]').forEach(btn => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       if (!(await mcaConfirm({ title: 'Delete tag?', message: 'Delete this tag? It will be removed from any tasks that have it.', confirmText: 'Delete', danger: true }))) return;
       const id = btn.dataset.del;
-      await supabase.from('task_tags').delete().eq('id', id);
-      await loadAll();
-      renderTagMgrList();
+      btn.disabled = true;
+      const prevTags = _tags;
+      _tags = _tags.filter(t => t.id !== id);
+      _tagFilter.delete(id);
+      buildLegend(); render(); renderTagMgrList();
+      const { error } = await supabase.from('task_tags').delete().eq('id', id);
+      if (error) {
+        _tags = prevTags;
+        buildLegend(); render(); renderTagMgrList();
+        alert(/foreign key|violates/i.test(error.message || '')
+          ? 'That status is still assigned to one or more tasks. Move those tasks to another status first, then delete it.'
+          : error.message);
+      }
     };
   });
 }
@@ -929,16 +1076,24 @@ document.getElementById('btn-manage-tags').onclick = () => {
 document.getElementById('tagmgr-close').onclick = document.getElementById('tagmgr-done').onclick = () => {
   document.getElementById('tagmgr-modal').style.display = 'none';
 };
-document.getElementById('tagmgr-add').onclick = async () => {
+document.getElementById('tagmgr-add').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
+  if (_btn.disabled) return;
   const name = document.getElementById('tagmgr-new-name').value.trim();
   const color = document.getElementById('tagmgr-new-color').value;
   const errEl = document.getElementById('tagmgr-error');
   errEl.style.display = 'none';
   if (!name) { errEl.textContent = 'Enter a tag name.'; errEl.style.display = 'block'; return; }
-  const { error } = await supabase.from('task_tags').insert({ name, color, created_by: _me.id });
+  _btn.disabled = true;
+  const { data, error } = await supabase.from('task_tags').insert({ name, color, created_by: _me.id }).select('*').single();
+  _btn.disabled = false;
   if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; return; }
   document.getElementById('tagmgr-new-name').value = '';
-  await loadAll();
+  if (data) {
+    _tags.push(data);
+    _tags.sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  }
+  buildLegend(); render();
   renderTagMgrList();
 };
 
@@ -1003,10 +1158,15 @@ document.getElementById('tk-comments').addEventListener('click', async (e) => {
     // policies exclude deleted rows, and Postgres checks the SELECT policy
     // against the new row too, so a direct update setting deleted_at
     // always fails with 42501 (see 20261112_task_comments_policies.sql).
-    const { data: deleted, error } = await supabase.rpc('delete_task_comment', { p_comment_id: id });
-    if (error || !deleted) { alert(error?.message || 'Could not delete comment.'); return; }
+    const prevDeletedAt = comment.deleted_at;
     comment.deleted_at = new Date().toISOString();
     renderComments();
+    const { data: deleted, error } = await supabase.rpc('delete_task_comment', { p_comment_id: id });
+    if (error || !deleted) {
+      comment.deleted_at = prevDeletedAt;
+      renderComments();
+      alert(error?.message || 'Could not delete comment.');
+    }
     return;
   }
 
@@ -1037,13 +1197,18 @@ document.getElementById('tk-comments').addEventListener('click', async (e) => {
     const wrap = document.querySelector(`.comment[data-comment-id="${id}"]`);
     const newBody = wrap?.querySelector('.comment-edit-box textarea')?.value.trim();
     if (!newBody) { alert('Comment cannot be empty.'); return; }
-    const { error } = await supabase.from('task_comments')
-      .update({ body: newBody, edited_at: new Date().toISOString() })
-      .eq('id', id);
-    if (error) { alert(error.message || 'Could not save edit.'); return; }
+    const prevBody = comment.body, prevEditedAt = comment.edited_at;
     comment.body = newBody;
     comment.edited_at = new Date().toISOString();
     renderComments();
+    const { error } = await supabase.from('task_comments')
+      .update({ body: newBody, edited_at: comment.edited_at })
+      .eq('id', id);
+    if (error) {
+      comment.body = prevBody; comment.edited_at = prevEditedAt;
+      renderComments();
+      alert(error.message || 'Could not save edit.');
+    }
     return;
   }
 });
@@ -1055,17 +1220,37 @@ document.getElementById('tk-comment-input').addEventListener('keydown', (e) => {
   }
 });
 
-document.getElementById('tk-comment-add').onclick = async () => {
+document.getElementById('tk-comment-add').onclick = async (e) => {
+  const _btn = e.currentTarget; // captured: currentTarget is null after an await
   const taskId = document.getElementById('tk-id').value;
   const input = document.getElementById('tk-comment-input');
   const body = input.value.trim();
-  if (!body || !taskId) return;
-  // The result used to be ignored and the box cleared unconditionally, so an
-  // RLS or network failure silently threw away whatever the user had typed.
-  const { error } = await supabase.from('task_comments').insert({ task_id: taskId, author_id: _me.id, body });
-  if (error) { alert('Could not post that comment: ' + error.message); return; }
+  if (!body || !taskId || _btn.disabled) return;
+  _btn.disabled = true;
+  // Optimistic append with a temp id; replaced by the stored row on
+  // success. On failure the temp row goes away and the typed text comes
+  // back — an RLS/network failure must not silently eat the comment.
+  const temp = { id: 'temp-' + Date.now(), task_id: taskId, author_id: _me.id, body, created_at: new Date().toISOString(), edited_at: null, deleted_at: null };
+  _comments.push(temp);
+  _commentCounts[taskId] = _comments.length;
+  document.getElementById('tk-comments-label').textContent = `Comments: ${_comments.length}`;
+  renderComments(); render();
   input.value = '';
-  loadComments(taskId);
+  const { data, error } = await supabase.from('task_comments')
+    .insert({ task_id: taskId, author_id: _me.id, body }).select('*').single();
+  _btn.disabled = false;
+  const idx = _comments.indexOf(temp);
+  if (error) {
+    if (idx >= 0) _comments.splice(idx, 1);
+    _commentCounts[taskId] = _comments.length;
+    document.getElementById('tk-comments-label').textContent = `Comments: ${_comments.length}`;
+    renderComments(); render();
+    input.value = body;
+    alert('Could not post that comment: ' + error.message);
+    return;
+  }
+  if (idx >= 0 && data) _comments[idx] = data;
+  renderComments();
 };
 
 // A network throw inside init/loadAll used to be an unhandled rejection
