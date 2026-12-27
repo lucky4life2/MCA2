@@ -1236,7 +1236,7 @@ async function saveArchiveDoc(forceStatus = null) {
     .split(',').map(s => s.trim()).filter(Boolean);
 
   const publishedAtInput = document.getElementById('am2-published-at').value;
-  const publishedAt = publishedAtInput || (status === 'published' ? new Date().toISOString().slice(0,10) : null);
+  const publishedAt = publishedAtInput || (status === 'published' ? (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })() : null);
 
   const payload = {
     title,
@@ -1272,7 +1272,7 @@ window.editDoc = (id) => {
 };
 window.publishDoc = async (id) => {
   const d = _archiveDocs.find(x => x.id === id);
-  await supabase.from('archive_documents').update({ status: 'published', published_at: d?.published_at || new Date().toISOString().slice(0,10) }).eq('id', id);
+  await supabase.from('archive_documents').update({ status: 'published', published_at: d?.published_at || (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })() }).eq('id', id);
   loadArchiveAdmin();
 };
 window.unpublishDoc = async (id) => {
@@ -2672,7 +2672,7 @@ function safeUrl(url) {
   if (url == null || String(url).trim() === '') return '';
   try {
     const p = new URL(String(url), location.href);
-    return (p.protocol === 'https:' || p.protocol === 'http:') ? p.href : '';
+    return (p.protocol === 'https:' || p.protocol === 'http:' || p.protocol === 'blob:') ? p.href : '';
   } catch { return ''; }
 }
 

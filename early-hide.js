@@ -19,3 +19,9 @@
   } catch (e) {}
 })();
 document.documentElement.style.visibility = 'hidden';
+// Failsafe: if nav.js never loads (404/blocked/parse error), unhide anyway
+// instead of leaving a permanently blank page. nav.js clears this timer
+// when it takes over the visibility lifecycle.
+window._mcaVisibilityFailsafe = setTimeout(function () {
+  document.documentElement.style.visibility = '';
+}, 4000);

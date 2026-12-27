@@ -179,7 +179,7 @@ function buildDob() {
   if (dt.getUTCFullYear() !== Number(y) || dt.getUTCMonth() + 1 !== Number(m) || dt.getUTCDate() !== Number(d)) return '';
   return iso;
 }
-const todayIso = new Date().toISOString().slice(0, 10);
+const todayIso = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 
 // ── Club list + consent gate (same as login.html) ───────────────
 supabase.from('club_presidents').select('id, club_name, region').order('club_name').then(({ data }) => {

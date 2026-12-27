@@ -357,7 +357,7 @@ async function showAgeGate() {
   document.getElementById('btn-agegate-dob-submit').addEventListener('click', async (e) => {
     const errEl = document.getElementById('agegate-dob-error');
     errEl.style.display = 'none';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
     const dob = buildAgegateDob();
     if (!dob) {
       errEl.textContent = 'Please enter your date of birth.';
@@ -1360,12 +1360,17 @@ function renderMinecraft() {
     document.getElementById('btn-remove-mc').addEventListener('click', async () => {
       if (!(await mcaConfirm({ title: 'Remove verification?', message: 'Remove your Minecraft verification? You will need to re-verify in-game.', confirmText: 'Remove', danger: true }))) return;
       const errEl = document.getElementById('mc-remove-error');
-      const { error } = await supabase.from('profiles').update({ minecraft_username: null, minecraft_verified: false, minecraft_bedrock_username: null, minecraft_bedrock_verified: false }).eq('id', _user.id);
+      // Same unlink_minecraft() RPC as the pending-state button: a direct
+      // profiles update is rejected by the guard trigger and cannot clear
+      // the UUID columns (VER-M3).
+      const { error } = await supabase.rpc('unlink_minecraft');
       if (error) { errEl.textContent = 'Error: ' + error.message; errEl.style.display = 'block'; return; }
       _profile.minecraft_username = null;
       _profile.minecraft_verified = false;
       _profile.minecraft_bedrock_username = null;
       _profile.minecraft_bedrock_verified = false;
+      _profile.minecraft_uuid = null;
+      _profile.minecraft_bedrock_uuid = null;
       _verifyCode = null;
       renderMinecraft();
     });

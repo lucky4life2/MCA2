@@ -8,6 +8,7 @@ Disallow: /tasks.html
 Disallow: /news-publish.html
 Disallow: /archive-publish.html
 Disallow: /parental-consent.html
+Disallow: /elections-test.html
 
 # AI training crawlers are blocked from the whole site.
 # Search-engine crawlers remain allowed (see User-agent: * above).
