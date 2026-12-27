@@ -70,10 +70,25 @@ Deno.serve(async (req: Request) => {
       public_listing_opt_in: listing,
     };
 
-    const { error: updateErr } = await adminClient.from('profiles').update(update).eq('id', user.id);
+    // Conditional update: only an account still awaiting its age check may
+    // transition, and only while DOB is still unset. Without this, an
+    // account an admin froze/terminated/deactivated (or that is pending
+    // deletion) before ever submitting a DOB could flip itself back to
+    // 'active' here, and two concurrent requests could race different DOBs
+    // past the check above (last write wins).
+    const { data: updated, error: updateErr } = await adminClient
+      .from('profiles')
+      .update(update)
+      .eq('id', user.id)
+      .is('date_of_birth', null)
+      .in('account_status', ['age_unverified', 'coppa_restricted'])
+      .select('id');
     if (updateErr) {
       console.error('submit-age-check update', updateErr);
       return json({ error: 'Could not save your date of birth. Please try again.' }, 500);
+    }
+    if (!updated || updated.length === 0) {
+      return json({ error: 'Date of birth has already been submitted for this account.' }, 409);
     }
 
     if (newStatus === 'active') {
@@ -104,7 +119,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: `This account's consent request has already been ${existing.status}.`, status: existing.status }, 409);
     }
 
-    const parentEmail = (body.parentEmail || '').trim().toLowerCase();
+    const parentEmail = (typeof body.parentEmail === 'string' ? body.parentEmail : '').trim().toLowerCase();
     if (!parentEmail || parentEmail.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail)) {
       return json({ error: 'Please enter a valid parent or guardian email address.' }, 400);
     }

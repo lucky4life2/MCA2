@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: 'Invalid request body.' }, 400); }
 
   const { userId, portalToken, action } = body;
-  if (!userId || !portalToken || !action) return json({ error: 'Missing required fields.' }, 400);
+  if (typeof userId !== 'string' || typeof portalToken !== 'string' || !userId || !portalToken || !action) return json({ error: 'Missing required fields.' }, 400);
   if (!['review', 'revoke', 'request_deletion'].includes(action)) {
     return json({ error: 'Unknown action.' }, 400);
   }
@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: profile } = await adminClient
     .from('profiles')
-    .select('email, display_name, username, minecraft_username, discord_id, google_id, date_of_birth, age_band, account_status')
+    .select('email, display_name, username, minecraft_username, discord_id, google_id, date_of_birth, age_band, account_status, deletion_scheduled_at')
     .eq('id', userId)
     .maybeSingle();
 
@@ -103,9 +103,14 @@ Deno.serve(async (req: Request) => {
   }
   await adminClient.from('minor_consent').update(consentUpdate).eq('user_id', userId);
 
+  // Keep the earliest deletion date: repeat calls must not postpone the
+  // purge indefinitely. Admin-imposed statuses (frozen/terminated) are
+  // preserved — only the identity wipe + deletion queue apply to them.
+  const adminStatus = ['frozen', 'terminated'].includes(profile?.account_status ?? '');
+  const deletionScheduledAt = profile?.deletion_scheduled_at ?? now;
   await adminClient.from('profiles').update({
-    account_status: 'coppa_restricted',
-    deletion_scheduled_at: now,
+    ...(adminStatus ? {} : { account_status: 'coppa_restricted' }),
+    deletion_scheduled_at: deletionScheduledAt,
     display_name: null,
     username: null,
     minecraft_username: null,
@@ -125,5 +130,5 @@ Deno.serve(async (req: Request) => {
     user_agent: ua,
   });
 
-  return json({ ok: true, status: 'restricted', deletionScheduledAt: now }, 200);
+  return json({ ok: true, status: 'restricted', deletionScheduledAt }, 200);
 });

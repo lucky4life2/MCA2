@@ -78,7 +78,7 @@ async function init() {
     const oauthError = queryParams.get('error_description') || queryParams.get('error')
       || hashParams.get('error_description') || hashParams.get('error');
     if (!oauthError) return;
-    alert('Could not link account: ' + decodeURIComponent(oauthError.replace(/\+/g, ' ')));
+    alert('Could not link account: ' + oauthError.replace(/\+/g, ' '));
     const cleanSearch = window.location.search.replace(/[?&](error|error_description|error_code)=[^&]*/g, '').replace(/^&/, '?');
     history.replaceState(null, '', window.location.pathname + cleanSearch + (tokenType ? hash : ''));
   })();

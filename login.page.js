@@ -37,7 +37,9 @@
     if (!oauthError) return;
     const errEl = document.getElementById('signin-error');
     if (!errEl) return;
-    const decoded = decodeURIComponent(oauthError.replace(/\+/g, ' '));
+    // URLSearchParams already decoded the value; decoding again throws
+    // URIError on a literal '%' and kills the page script.
+    const decoded = oauthError.replace(/\+/g, ' ');
     const errorCode = params.get('error_code') || hashParams.get('error_code') || '';
     // Item 8: Google/Discord sign-in with an email that already has a
     // password account comes back here as an OAuth error (exact wording

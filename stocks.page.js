@@ -348,7 +348,8 @@ async function buyOffering(o) {
 
 // ── Company page: business first, trading second ─────────────
 async function renderCompany(tickerRaw) {
-  const ticker = decodeURIComponent(tickerRaw);
+  let ticker = tickerRaw;
+  try { ticker = decodeURIComponent(tickerRaw); } catch { /* keep raw */ }
   const c = _companies.find(function (x) { return x.ticker === ticker; });
   if (!c) {
     view.innerHTML = '<div class="econ-section"><div class="econ-section-body"><p class="econ-muted">No such company.</p></div></div>';
@@ -858,7 +859,8 @@ async function foundCompany() {
 }
 
 async function renderManageCompany(tickerRaw) {
-  const ticker = decodeURIComponent(tickerRaw);
+  let ticker = tickerRaw;
+  try { ticker = decodeURIComponent(tickerRaw); } catch { /* keep raw */ }
   const c = _companies.find(function (x) { return x.ticker === ticker; });
   const role = _myRoles.find(function (m) {
     return m.economy_companies && m.economy_companies.ticker === ticker;

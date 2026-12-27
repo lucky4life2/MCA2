@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: 'Invalid request body.' }, 400); }
 
   const { userId, token, decision } = body;
-  if (!userId || !token || !decision || (decision !== 'approve' && decision !== 'decline')) {
+  if (typeof userId !== 'string' || typeof token !== 'string' || !userId || !token || !decision || (decision !== 'approve' && decision !== 'decline')) {
     return json({ error: 'Missing required fields.' }, 400);
   }
 
@@ -40,15 +40,17 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
 
   if (fetchErr || !record) return json({ error: 'Consent request not found.' }, 404);
+  // Validate the token before revealing status/expiry: userId alone must not
+  // be enough to learn where a child's consent request stands.
+  const providedHash = await sha256Hex(token);
+  if (!record.consent_token_hash || providedHash !== record.consent_token_hash) {
+    return json({ error: 'Invalid consent link.' }, 400);
+  }
   if (record.status !== 'pending') {
     return json({ error: `This request has already been ${record.status}.`, status: record.status }, 409);
   }
   if (!record.consent_token_expires || new Date(record.consent_token_expires) < new Date()) {
     return json({ error: 'This consent link has expired. Please contact us to send a new one.' }, 400);
-  }
-  const providedHash = await sha256Hex(token);
-  if (!record.consent_token_hash || providedHash !== record.consent_token_hash) {
-    return json({ error: 'Invalid consent link.' }, 400);
   }
 
   const now = new Date().toISOString();
@@ -56,7 +58,7 @@ Deno.serve(async (req: Request) => {
   const ua = req.headers.get('user-agent') || null;
 
   if (decision === 'approve') {
-    const { error } = await adminClient.from('minor_consent').update({
+    const { data: decided, error } = await adminClient.from('minor_consent').update({
       status: 'approved',
       approved_at: now,
       consent_token_hash: null,
@@ -64,8 +66,11 @@ Deno.serve(async (req: Request) => {
       consent_ip: ip,
       consent_user_agent: ua,
       updated_at: now,
-    }).eq('user_id', userId);
-    if (error) return json({ error: error.message }, 500);
+    }).eq('user_id', userId).eq('status', 'pending').select('user_id');
+    if (error) return json({ error: 'Could not record the decision. Please try again.' }, 500);
+    if (!decided || decided.length === 0) {
+      return json({ error: 'This request has already been decided.' }, 409);
+    }
 
     // display_name is left as-is (normally empty): it used to be filled with
     // the email's local part here, which then showed in the member's header
@@ -73,7 +78,7 @@ Deno.serve(async (req: Request) => {
     await adminClient.from('profiles').update({
       account_status: 'active',
       public_listing_opt_in: false,
-    }).eq('id', userId);
+    }).eq('id', userId).in('account_status', ['coppa_restricted', 'age_unverified']);
 
     const { data: memberRole } = await adminClient.from('roles').select('id').eq('name', 'member').maybeSingle();
     if (memberRole?.id) {
@@ -89,7 +94,7 @@ Deno.serve(async (req: Request) => {
 
     return json({ ok: true, status: 'approved' }, 200);
   } else {
-    const { error } = await adminClient.from('minor_consent').update({
+    const { data: decided, error } = await adminClient.from('minor_consent').update({
       status: 'declined',
       declined_at: now,
       consent_token_hash: null,
@@ -97,13 +102,16 @@ Deno.serve(async (req: Request) => {
       consent_ip: ip,
       consent_user_agent: ua,
       updated_at: now,
-    }).eq('user_id', userId);
-    if (error) return json({ error: error.message }, 500);
+    }).eq('user_id', userId).eq('status', 'pending').select('user_id');
+    if (error) return json({ error: 'Could not record the decision. Please try again.' }, 500);
+    if (!decided || decided.length === 0) {
+      return json({ error: 'This request has already been decided.' }, 409);
+    }
 
     await adminClient.from('profiles').update({
       account_status: 'coppa_restricted',
       deletion_scheduled_at: now,
-    }).eq('id', userId);
+    }).eq('id', userId).in('account_status', ['coppa_restricted', 'age_unverified']);
 
     await adminClient.from('minor_consent_events').insert({
       user_id: userId, event_type: 'consent_declined', consent_method: 'email_plus', actor: 'parent', ip, user_agent: ua,
