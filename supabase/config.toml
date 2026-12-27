@@ -1,0 +1,90 @@
+# Supabase project config — MCA website (ref hjaywokvgdzhvsoygctc)
+# Recovered 2026-12-26 from the live project via the Management API.
+# verify_jwt values below are exactly what is deployed live; changing one
+# here does nothing until the function is redeployed with it. Do not flip
+# a false to true (or the reverse) without checking who calls the function:
+# several false ones are called by signed-out visitors, Stripe, the
+# Minecraft plugin, or email links and cannot present a Supabase JWT.
+
+project_id = "hjaywokvgdzhvsoygctc"
+
+[functions.add-email-to-account]
+verify_jwt = true
+
+[functions.admin-resend-verification]
+verify_jwt = true
+
+[functions.check-account-status]
+verify_jwt = false
+
+[functions.confirm-email-link]
+verify_jwt = true
+
+[functions.confirm-parental-consent]
+verify_jwt = false
+
+[functions.create-billing-portal-session]
+verify_jwt = true
+
+[functions.create-checkout-session]
+verify_jwt = true
+
+[functions.delete-own-account]
+verify_jwt = true
+
+[functions.email-member]
+verify_jwt = true
+
+[functions.mcaverify]
+verify_jwt = false
+
+[functions.notify-news-subscribers]
+verify_jwt = true
+
+[functions.notify-policy-update]
+verify_jwt = true
+
+[functions.notify-task-assignee]
+verify_jwt = true
+
+[functions.parent-portal]
+verify_jwt = false
+
+[functions.push-notify]
+verify_jwt = false
+
+[functions.request-password-reset]
+verify_jwt = false
+
+[functions.resend-signup-code]
+verify_jwt = false
+
+[functions.reset-password-with-code]
+verify_jwt = false
+
+[functions.server-status]
+verify_jwt = false
+
+[functions.sign-in-with-email]
+verify_jwt = false
+
+[functions.signup-with-email]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.submit-age-check]
+verify_jwt = true
+
+[functions.unsubscribe]
+verify_jwt = false
+
+[functions.verify-email-code]
+verify_jwt = true
+
+[functions.verify-reset-code]
+verify_jwt = false
+
+[functions.verify-signup-code]
+verify_jwt = false
