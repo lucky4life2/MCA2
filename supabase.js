@@ -209,14 +209,18 @@ export async function getUser() {
 // 60s within a page lifetime (proposal TTL — roles change rarely
 // mid-session, and a reload always refetches). A failed lookup is not
 // cached, and starting/ending a role preview clears the memo.
-let _rolesCache = null, _rolesAt = 0;
+let _rolesCache = null, _rolesAt = 0, _rolesUserId = null;
 export async function getCurrentUserRoles() {
-  if (_rolesCache && Date.now() - _rolesAt < 60000) return _rolesCache;
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return [];
+  // getSession is local (no network); the RPC below is server-enforced.
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) { _rolesCache = null; _rolesUserId = null; return []; }
+  // Keyed by user: sign-out/sign-in as someone else within the TTL must
+  // never serve the previous user's roles to UI code.
+  if (_rolesCache && _rolesUserId === user.id && Date.now() - _rolesAt < 60000) return _rolesCache;
   const { data, error } = await supabase.rpc('get_user_roles', { p_user_id: user.id });
   if (error) { console.error('getCurrentUserRoles error:', error.message); return []; }
-  _rolesCache = data || []; _rolesAt = Date.now();
+  _rolesCache = data || []; _rolesAt = Date.now(); _rolesUserId = user.id;
   return _rolesCache;
 }
 

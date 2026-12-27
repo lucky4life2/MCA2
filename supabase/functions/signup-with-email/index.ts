@@ -164,11 +164,14 @@ Deno.serve(async (req) => {
     let profileUpdated = false;
     for (let i = 0; i < 5; i++) {
       await new Promise((r) => setTimeout(r, 300));
-      const { error: upErr } = await adminClient
+      const { data: updatedRows, error: upErr } = await adminClient
         .from('profiles')
         .update({ pending_email_token: codeHash, pending_email_expires: expires, pending_email_attempts: 0 })
-        .eq('id', userId);
-      if (!upErr) { profileUpdated = true; break; }
+        .eq('id', userId)
+        .select('id');
+      // An update matching 0 rows (trigger still lagging) returns no
+      // error — only count it when a row actually changed.
+      if (!upErr && updatedRows && updatedRows.length > 0) { profileUpdated = true; break; }
     }
     if (!profileUpdated) {
       await adminClient.auth.admin.deleteUser(userId);
