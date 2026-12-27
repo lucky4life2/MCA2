@@ -371,7 +371,7 @@ async function refundDuplicateGoodsOrder(
   alertStaff('handleCompletedSession', 'Duplicate goods payment: an earlier paid order already covers this exact cart. Grant skipped; duplicate payment queued for refund.', { userId, sessionId, earlierOrderId: earlier.id, earlierSessionId: earlier.stripe_checkout_session_id });
   if (paymentIntentId) {
     try {
-      await stripe.refunds.create({ payment_intent: paymentIntentId });
+      await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey: `dup-membership-${session.id}` });
     } catch (refundError) {
       alertStaff('handleCompletedSession', 'Duplicate goods refund FAILED in Stripe; refund by hand in the Stripe dashboard.', { userId, sessionId, paymentIntentId, refundError: refundError instanceof Error ? refundError.message : String(refundError) });
     }
@@ -496,7 +496,23 @@ async function handleCompletedSession(session: Stripe.Checkout.Session) {
   });
 
   const alreadyRecorded = !!orderError && (orderError as { code?: string }).code === '23505';
-  if (orderError && !alreadyRecorded) console.error('Failed to record order:', orderError.message);
+  if (alreadyRecorded) {
+    // Replay of an already-fulfilled session (Stripe retry / dashboard
+    // resend): the first delivery recorded the order and granted any
+    // membership. Returning here is load-bearing — falling through
+    // re-ran the grant, hit the duplicate-membership check (existing
+    // end == this session's end), and REFUNDED the legitimate payment
+    // while leaving the membership active; after a manual revoke it
+    // resurrected the grant instead.
+    console.error(`Webhook replay for session ${session.id}; already fulfilled, no change.`);
+    return;
+  }
+  if (orderError) {
+    // No order row = no money trail and no refund/dispute lookup later.
+    // Throw so Stripe retries instead of granting membership on a
+    // swallowed insert failure.
+    throw new Error(`order insert failed: ${orderError.message}`);
+  }
 
   // Duplicate goods (item 1): a second paid session for the same cart
   // is refunded here, BEFORE stock is decremented, so the duplicate
@@ -558,6 +574,13 @@ async function handleCompletedSession(session: Stripe.Checkout.Session) {
         extraFields: { stripe_customer_id: typeof session.customer === 'string' ? session.customer : null },
       });
     } else {
+      // Verify the money before granting: metadata alone must never
+      // mint a year. A $0/no_payment_required session, a discounted or
+      // mispriced product, or a foreign-currency session all stop here.
+      if (session.payment_status !== 'paid' || session.amount_total !== 1200 || session.currency !== 'usd') {
+        alertStaff('handleCompletedSession', 'Membership session failed amount/currency/payment verification; membership NOT granted. Refund or review by hand.', { userId, sessionId: session.id, paymentStatus: session.payment_status, amountTotal: session.amount_total, currency: session.currency });
+        return;
+      }
       // One-time membership payment: exactly one year from the session's
       // creation (the paid date, within minutes), no subscription object,
       // no subscription id stored. Anchoring on session.created instead
@@ -602,7 +625,7 @@ async function handleCompletedSession(session: Stripe.Checkout.Session) {
         const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : null;
         if (paymentIntentId) {
           try {
-            await stripe.refunds.create({ payment_intent: paymentIntentId });
+            await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey: `dup-membership-${session.id}` });
           } catch (refundError) {
             alertStaff('handleCompletedSession', 'Duplicate membership refund FAILED in Stripe; refund by hand in the Stripe dashboard.', { userId, sessionId: session.id, paymentIntentId, refundError: refundError instanceof Error ? refundError.message : String(refundError) });
           }
