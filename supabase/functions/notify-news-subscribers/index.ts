@@ -47,8 +47,8 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'You do not have permission to send news notifications.' }), { status: 403, headers: CORS });
     }
 
-    const { articleId } = await req.json();
-    if (!articleId) return new Response(JSON.stringify({ error: 'Missing articleId' }), { status: 400, headers: CORS });
+    const { articleId } = await req.json().catch(() => ({}));
+    if (typeof articleId !== 'string' || !articleId) return new Response(JSON.stringify({ error: 'Missing articleId' }), { status: 400, headers: CORS });
 
     const adminClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
@@ -64,17 +64,35 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Article is not published.' }), { status: 400, headers: CORS });
     }
 
-    // Recipients: opted in, have a usable email, account not frozen/terminated/revoked
-    const { data: subscribers, error: subErr } = await adminClient
-      .from('profiles')
-      .select('id,email,display_name,username,email_unsub_token')
-      .eq('news_email_opt_in', true)
-      .not('email', 'is', null)
-      .neq('email_access_revoked', true)
-      .or('account_status.is.null,account_status.eq.active');
+    // Re-send guard: one notification blast per article per hour, so a
+    // double-click (or a compromised news account) can't spam every
+    // subscriber repeatedly.
+    const { data: withinLimit, error: rlErr } = await adminClient.rpc('check_rate_limit', {
+      p_key: `notify-news:${articleId}`, p_max_count: 1, p_window_seconds: 3600,
+    });
+    if (rlErr || !withinLimit) {
+      return new Response(JSON.stringify({ error: 'Subscribers were already notified about this article in the last hour.' }), { status: 429, headers: CORS });
+    }
 
-    if (subErr) {
-      return new Response(JSON.stringify({ error: subErr.message }), { status: 500, headers: CORS });
+    // Recipients: opted in, have a usable email, account not frozen/terminated/revoked.
+    // Paginated: PostgREST silently caps a single response at 1000 rows.
+    const subscribers = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error: subErr } = await adminClient
+        .from('profiles')
+        .select('id,email,display_name,username,email_unsub_token')
+        .eq('news_email_opt_in', true)
+        .not('email', 'is', null)
+        .neq('email_access_revoked', true)
+        .or('account_status.is.null,account_status.eq.active')
+        .order('id')
+        .range(from, from + 999);
+      if (subErr) {
+        console.error('notify-news subscribers', subErr);
+        return new Response(JSON.stringify({ error: 'Could not load subscribers.' }), { status: 500, headers: CORS });
+      }
+      subscribers.push(...(page || []));
+      if (!page || page.length < 1000) break;
     }
 
     const recipients = (subscribers || []).filter(s => !!s.email);
@@ -138,8 +156,8 @@ Deno.serve(async (req) => {
       if (resendRes.ok) {
         sent += chunk.length;
       } else {
-        const errText = await resendRes.text();
-        failures.push(errText);
+        console.error('notify-news resend', resendRes.status, await resendRes.text());
+        failures.push('A batch of emails failed to send.');
       }
     }
 
@@ -150,6 +168,7 @@ Deno.serve(async (req) => {
       errors: failures.length ? failures : undefined,
     }), { status: 200, headers: CORS });
   } catch (e) {
-    return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: CORS });
+    console.error('notify-news-subscribers', e);
+    return new Response(JSON.stringify({ error: 'Something went wrong. Please try again.' }), { status: 500, headers: CORS });
   }
 });

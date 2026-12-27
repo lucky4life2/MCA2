@@ -179,7 +179,7 @@ function buildDob() {
   if (dt.getUTCFullYear() !== Number(y) || dt.getUTCMonth() + 1 !== Number(m) || dt.getUTCDate() !== Number(d)) return '';
   return iso;
 }
-const todayIso = new Date().toISOString().slice(0, 10);
+const todayIso = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 
 // ── Club list + consent gate (same as login.html) ───────────────
 supabase.from('club_presidents').select('id, club_name, region').order('club_name').then(({ data }) => {
@@ -346,7 +346,9 @@ async function googleLogin() { await oauthLogin('google'); }
   const oauthError = params.get('error_description') || params.get('error')
     || hashParams.get('error_description') || hashParams.get('error');
   if (!oauthError) return;
-  const decoded = decodeURIComponent(oauthError.replace(/\+/g, ' '));
+  // URLSearchParams already decoded the value; decoding again throws
+    // URIError on a literal '%' and kills the page script.
+    const decoded = oauthError.replace(/\+/g, ' ');
   const errorCode = params.get('error_code') || hashParams.get('error_code') || '';
   // Item 8: same existing-email handling as login.page.js — a Google/
   // Discord sign-in with an email that already has a password account

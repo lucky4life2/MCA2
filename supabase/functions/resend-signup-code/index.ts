@@ -42,12 +42,25 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Email delivery not configured.' }), { status: 500, headers: CORS });
     }
 
-    const { userId } = await req.json();
-    if (!userId) {
+    const { userId } = await req.json().catch(() => ({}));
+    if (typeof userId !== 'string' || !userId) {
       return new Response(JSON.stringify({ error: 'Missing userId.' }), { status: 400, headers: CORS });
     }
 
     const adminClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+    // Hourly caps matching signup-with-email (3/address/hour): without them
+    // anyone holding a pending userId could email-bomb the address ~60x/hour
+    // and mint a fresh set of code guesses every minute.
+    const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+    for (const [key, max] of [[`resend-code:user:${userId}`, 3], [`resend-code:ip:${ip}`, 10]] as const) {
+      const { data: withinLimit, error: rlErr } = await adminClient.rpc('check_rate_limit', {
+        p_key: key, p_max_count: max, p_window_seconds: 3600,
+      });
+      if (rlErr || !withinLimit) {
+        return new Response(JSON.stringify({ error: 'Too many code requests. Please try again later.' }), { status: 429, headers: CORS });
+      }
+    }
 
     // This endpoint is unauthenticated (the pending signup flow has no
     // session yet), so userId is the only credential. That's the same trust
@@ -110,12 +123,13 @@ Deno.serve(async (req) => {
     });
 
     if (!resendRes.ok) {
-      const errText = await resendRes.text();
-      return new Response(JSON.stringify({ error: 'Failed to send verification email: ' + errText }), { status: 500, headers: CORS });
+      console.error('resend-signup-code resend', resendRes.status, await resendRes.text());
+      return new Response(JSON.stringify({ error: 'Failed to send verification email. Please try again.' }), { status: 500, headers: CORS });
     }
 
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: CORS });
   } catch (e) {
-    return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: CORS });
+    console.error('resend-signup-code', e);
+    return new Response(JSON.stringify({ error: 'Something went wrong. Please try again.' }), { status: 500, headers: CORS });
   }
 });

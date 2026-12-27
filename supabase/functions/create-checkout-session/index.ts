@@ -346,7 +346,10 @@ Deno.serve(async (req: Request) => {
   // neither can mint a session (or a test order / test membership) for
   // such an account. The webhook re-checks at fulfilment as defence in
   // depth, in case a session created before the freeze is paid later.
-  if (profile?.account_status === 'frozen' || profile?.account_status === 'terminated') {
+  // age_unverified (never answered the age question), deactivated, and
+  // pending_deletion accounts are likewise ineligible for any purchase —
+  // goods included, not just membership.
+  if (['frozen', 'terminated', 'age_unverified', 'deactivated', 'pending_deletion'].includes(profile?.account_status ?? '')) {
     console.error(`Checkout refused: account is ${profile.account_status}`, { userId: user.id });
     return json({ error: 'This account is not eligible for checkout.' }, 403);
   }

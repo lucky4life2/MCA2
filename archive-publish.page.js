@@ -380,7 +380,7 @@ async function saveDocInner(forcedStatus) {
     .split(',').map(s => s.trim()).filter(Boolean);
 
   const publishedAtInput = document.getElementById('ap-published-at').value;
-  const publishedAt = publishedAtInput || (status === 'published' ? new Date().toISOString().slice(0,10) : null);
+  const publishedAt = publishedAtInput || (status === 'published' ? (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })() : null);
 
   const payload = {
     title,
@@ -424,7 +424,7 @@ async function saveDocInner(forcedStatus) {
 window.quickPublish = async (id) => {
   const doc = _myDocs.find(x => x.id === id);
   const { error } = await withTimeout(supabase.from('archive_documents')
-    .update({ status: 'published', published_at: doc?.published_at || new Date().toISOString().slice(0,10) })
+    .update({ status: 'published', published_at: doc?.published_at || (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })() })
     .eq('id', id), 15000);
   if (error) { toast('Error: '+error.message, true); return; }
   toast('✓ Published!');

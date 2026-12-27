@@ -37,9 +37,15 @@
     }, {});
   }
 
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   function resultList(title, counts) {
     var items = Object.keys(counts).sort().map(function (name) {
-      return '<li>' + name + ': ' + counts[name] + '</li>';
+      return '<li>' + esc(name) + ': ' + counts[name] + '</li>';
     }).join('');
     return '<h3>' + title + '</h3><ul>' + (items || '<li>No test ballots cast.</li>') + '</ul>';
   }
