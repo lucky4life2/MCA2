@@ -21,6 +21,23 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+
+// AAL step-up (audit 2026-12-26): a password-only (AAL1) session of an
+// MFA-enrolled user must not reach sensitive actions by calling this
+// function directly, bypassing the client's MFA redirect. Mirrors
+// private.aal2_ok() in the database. Fail closed on any error.
+async function aal2Satisfied(userClient: any, authHeader: string): Promise<boolean> {
+  try {
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (payload?.aal === 'aal2') return true;
+    const { data, error } = await userClient.auth.mfa.listFactors();
+    if (error || !data) return false;
+    const factors = data.all ?? [...(data.totp ?? []), ...(data.phone ?? [])];
+    return !factors.some((f: any) => f.status === 'verified');
+  } catch { return false; }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -32,6 +49,10 @@ Deno.serve(async (req: Request) => {
   const adminClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   const { data: { user }, error: userError } = await adminClient.auth.getUser(accessToken);
   if (userError || !user) return json({ error: 'Invalid or expired token' }, 401);
+  const userClient = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  if (!(await aal2Satisfied(userClient, authHeader))) return json({ error: 'Please complete two-factor verification first.', code: 'mfa_required' }, 403);
 
   let body: { dateOfBirth?: string; parentEmail?: string };
   try { body = await req.json(); } catch { return json({ error: 'Invalid request body.' }, 400); }

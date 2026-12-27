@@ -150,6 +150,23 @@ async function cartHashForLines(lines: { product_id: string | null; quantity: nu
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+
+// AAL step-up (audit 2026-12-26): a password-only (AAL1) session of an
+// MFA-enrolled user must not reach sensitive actions by calling this
+// function directly, bypassing the client's MFA redirect. Mirrors
+// private.aal2_ok() in the database. Fail closed on any error.
+async function aal2Satisfied(userClient: any, authHeader: string): Promise<boolean> {
+  try {
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (payload?.aal === 'aal2') return true;
+    const { data, error } = await userClient.auth.mfa.listFactors();
+    if (error || !data) return false;
+    const factors = data.all ?? [...(data.totp ?? []), ...(data.phone ?? [])];
+    return !factors.some((f: any) => f.status === 'verified');
+  } catch { return false; }
+}
+
 Deno.serve(async (req: Request) => {
   const cors = corsHeadersFor(req);
   function json(body: unknown, status = 200): Response {
@@ -173,6 +190,7 @@ Deno.serve(async (req: Request) => {
   });
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return json({ error: 'You must be signed in to check out.' }, 401);
+  if (!(await aal2Satisfied(userClient, authHeader))) return json({ error: 'Please complete two-factor verification before checking out.', code: 'mfa_required' }, 403);
 
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 

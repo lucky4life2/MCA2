@@ -85,3 +85,19 @@ test('CI and uptime workflows exist', () => {
   assert.ok(uptime.includes('minecraftclubofamerica.me'), 'uptime workflow does not check the site');
   assert.ok(uptime.includes('/auth/v1/health'), 'uptime workflow does not check Supabase health');
 });
+
+test('audit 2026-12-26: elections prototype not publicly served, AAL step-up wired', () => {
+  const ignore = read('.assetsignore');
+  assert.ok(ignore.includes('elections-test.html'), '.assetsignore must exclude elections-test.html');
+  assert.ok(ignore.includes('elections-test.page.js'), '.assetsignore must exclude elections-test.page.js');
+  for (const fn of ['create-checkout-session', 'create-billing-portal-session', 'submit-age-check', 'add-email-to-account', 'verify-email-code']) {
+    const src = read(`supabase/functions/${fn}/index.ts`);
+    assert.ok(src.includes('aal2Satisfied'), `${fn} missing AAL step-up`);
+    assert.ok(src.includes('mfa_required'), `${fn} missing mfa_required response`);
+  }
+  const hook = read('supabase/migrations/20261226_auth_hook_email_revoke.sql');
+  assert.ok(hook.includes('hook_custom_access_token'), 'auth hook migration missing');
+  assert.ok(hook.includes('email_access_revoked'), 'auth hook must check email_access_revoked');
+  const client = read('supabase.js');
+  assert.ok(!/catch \(e\) \{\}\s*\n\s*return true;/.test(client), 'requireAal2 must not fail open');
+});

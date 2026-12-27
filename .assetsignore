@@ -43,3 +43,8 @@ package-lock.json
 
 # Audit notes / rollback SQL (also covered by **/*.md and **/*.sql)
 audit
+
+# Elections prototype: internal/test only, not for public serving
+# (audit 2026-12-26 — was reachable by guessing the URL)
+elections-test.html
+elections-test.page.js

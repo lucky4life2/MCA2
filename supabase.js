@@ -411,14 +411,23 @@ export async function signOutGlobal() {
  * caller should stop.
  */
 export async function requireAal2(returnPath) {
-  try {
-    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (aal && aal.nextLevel === 'aal2' && aal.nextLevel !== aal.currentLevel) {
-      window.location.replace(`login.html?return=${encodeURIComponent(returnPath)}&mfa=1`);
-      return false;
-    }
-  } catch (e) {}
-  return true;
+  // Fail closed (audit 2026-12-26): if the AAL check itself errors we
+  // cannot prove MFA is satisfied, so send the user through the MFA
+  // challenge instead of rendering the protected page. One retry first
+  // so a transient network blip doesn't bounce a verified session.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data: aal, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error) throw error;
+      if (aal && aal.nextLevel === 'aal2' && aal.nextLevel !== aal.currentLevel) {
+        window.location.replace(`login.html?return=${encodeURIComponent(returnPath)}&mfa=1`);
+        return false;
+      }
+      return true;
+    } catch (e) { /* retry once, then fail closed below */ }
+  }
+  window.location.replace(`login.html?return=${encodeURIComponent(returnPath)}&mfa=1`);
+  return false;
 }
 
 // ── Checkout ─────────────────────────────────────────────────

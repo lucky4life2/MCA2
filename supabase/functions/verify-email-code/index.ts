@@ -20,6 +20,23 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+
+// AAL step-up (audit 2026-12-26): a password-only (AAL1) session of an
+// MFA-enrolled user must not reach sensitive actions by calling this
+// function directly, bypassing the client's MFA redirect. Mirrors
+// private.aal2_ok() in the database. Fail closed on any error.
+async function aal2Satisfied(userClient: any, authHeader: string): Promise<boolean> {
+  try {
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (payload?.aal === 'aal2') return true;
+    const { data, error } = await userClient.auth.mfa.listFactors();
+    if (error || !data) return false;
+    const factors = data.all ?? [...(data.totp ?? []), ...(data.phone ?? [])];
+    return !factors.some((f: any) => f.status === 'verified');
+  } catch { return false; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
@@ -36,6 +53,7 @@ Deno.serve(async (req) => {
     });
     const { data: { user }, error: userErr } = await userClient.auth.getUser();
     if (userErr || !user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: CORS });
+    if (!(await aal2Satisfied(userClient, authHeader))) return new Response(JSON.stringify({ error: 'Please complete two-factor verification first.', code: 'mfa_required' }), { status: 403, headers: CORS });
 
     // The password comes from the browser, which held it across the two steps
     // of the flow. It is never written to the database.

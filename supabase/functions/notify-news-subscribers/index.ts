@@ -11,7 +11,7 @@ const FUNCTIONS_URL = 'https://hjaywokvgdzhvsoygctc.supabase.co/functions/v1';
 // CAN-SPAM (15 U.S.C. 7704(a)(5)) requires a valid physical postal address
 // in every commercial email. A P.O. Box is fine -- it just has to be a real
 // one. Fill this in, then this placeholder can be removed.
-const MAILING_ADDRESS = '[MAILING ADDRESS NEEDED — add a real postal address or P.O. Box here before sending further news emails; required by CAN-SPAM, 15 U.S.C. 7704(a)(5)]';
+const MAILING_ADDRESS = Deno.env.get('MCA_MAILING_ADDRESS') ?? '[MAILING ADDRESS NEEDED — add a real postal address or P.O. Box here before sending further news emails; required by CAN-SPAM, 15 U.S.C. 7704(a)(5)]';
 
 function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => ({
@@ -30,6 +30,12 @@ Deno.serve(async (req) => {
 
     if (!RESEND_API_KEY) {
       return new Response(JSON.stringify({ error: 'Email delivery not configured.' }), { status: 500, headers: CORS });
+    }
+    // CAN-SPAM fail-closed (audit 2026-12-26): never send commercial
+    // email carrying the placeholder. Set the MCA_MAILING_ADDRESS secret
+    // to a real postal address / P.O. Box to re-enable news sends.
+    if (!MAILING_ADDRESS || MAILING_ADDRESS.startsWith('[')) {
+      return new Response(JSON.stringify({ error: 'News email is paused: no postal mailing address is configured (CAN-SPAM). Set MCA_MAILING_ADDRESS.' }), { status: 503, headers: CORS });
     }
 
     const authHeader = req.headers.get('Authorization');

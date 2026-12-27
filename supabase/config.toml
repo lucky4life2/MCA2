@@ -88,3 +88,11 @@ verify_jwt = false
 
 [functions.verify-signup-code]
 verify_jwt = false
+
+# Custom Access Token hook (audit 2026-12-26): enforces
+# email_access_revoked on direct password grants, not just the
+# sign-in-with-email edge function. Apply migration
+# 20261226_auth_hook_email_revoke.sql BEFORE enabling live.
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/hook_custom_access_token"
