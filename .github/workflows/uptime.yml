@@ -26,7 +26,10 @@ jobs:
             "https://minecraftclubofamerica.me/login.html" \
             "https://hjaywokvgdzhvsoygctc.supabase.co/auth/v1/health"
           do
-            if curl -fsS --max-time 20 -o /dev/null "$url"; then
+            # Supabase answers 401 unless the request carries the public key (the same one the site ships in nav.js)
+            key=()
+            case "$url" in *.supabase.co/*) key=(-H "apikey: sb_publishable_4lPs4a1t0cOdDRZ1VTpMpQ_fC2dHV_T") ;; esac
+            if curl -fsS --max-time 20 "${key[@]}" -o /dev/null "$url"; then
               echo "OK $url"
             else
               echo "FAIL $url"
